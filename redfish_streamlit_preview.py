@@ -24,7 +24,7 @@ functions = ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionD
 )], type_ignores=[])
 scope = dict(ROOT=ROOT, json=json, re=re, hmac=hmac, __name__=__name__,
              st=SimpleNamespace(secrets={"app": {"password": "test-only"}}, session_state=st.session_state,
-                 text_input=st.text_input, error=st.error, rerun=st.rerun,
+                 text_input=st.text_input, error=st.error, rerun=st.rerun, empty=st.empty,
                  components=SimpleNamespace(v1=components)))
 exec(compile(functions, __file__, "exec"), scope)
 if st.query_params.get("login") == "1" and not scope["check_password"]("redfish-streamlit-proof-theme"):

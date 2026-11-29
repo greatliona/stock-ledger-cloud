@@ -99,16 +99,25 @@ def check_password(theme_storage_key="stock-ledger-theme") -> bool:
     if st.session_state.get("password_ok"):
         return True
 
+    # Reserve the password slot FIRST. The zero-height background component
+    # still has an outer layout gap in Streamlit; removing it must never move
+    # a password widget that is still visible.
+    login = st.empty()
     background_ready = preload_login_background(theme_storage_key)
-    password = st.text_input("Ledger, passwords please!", type="password", disabled=not background_ready)
-    if not password:
-        return False
+    with login.container():
+        password = st.text_input("Ledger, passwords please!", type="password", disabled=not background_ready)
+        if not password:
+            return False
 
-    if hmac.compare_digest(password, expected_password):
-        st.session_state["password_ok"] = True
-        st.rerun()
+        if not hmac.compare_digest(password, expected_password):
+            st.error("密碼不正確")
+            return False
 
-    st.error("密碼不正確")
+    st.session_state["password_ok"] = True
+    # Remove the entire login slot before the next run swaps in the ledger.
+    # The public wallpaper stays attached to the outer document.
+    login.empty()
+    st.rerun()
     return False
 
 
@@ -172,9 +181,9 @@ def render_ledger():
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.5.96":
+    if st.session_state.get("ledger_page_version") != "L1.5.97":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.5.96"
+        st.session_state["ledger_page_version"] = "L1.5.97"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>
