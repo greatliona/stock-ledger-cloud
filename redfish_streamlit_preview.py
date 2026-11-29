@@ -40,17 +40,21 @@ if (!host.getElementById("login-transition-trace")) {
     if (event.key !== "Enter" || event.target.type !== "password") return;
     delete trace.dataset.done;
     const start = parent.performance.now(), changes = [];
-    let previous = "", frames = 0;
+    let previous = "", frames = 0, skeletonFrames = 0;
     function sample() {
       const slot = host.querySelector(".st-key-ledger-login");
       const field = slot?.querySelector('[data-testid="stTextInput"]');
       const state = visible(field) ? "field" : visible(slot) ? "slot-only" : "hidden";
-      if (state !== previous) {
-        changes.push({state, ms: Math.round(parent.performance.now()-start), y: visible(field) ? field.getBoundingClientRect().top : null});
-        previous = state;
+      const skeletons = [...host.querySelectorAll('[data-testid="stSkeleton"], .stSkeleton')].filter(visible)
+        .map(el => ({width: Math.round(el.getBoundingClientRect().width), height: Math.round(el.getBoundingClientRect().height), background: parent.getComputedStyle(el).backgroundColor}));
+      if (skeletons.length) skeletonFrames++;
+      const signature = JSON.stringify({state, skeletons});
+      if (signature !== previous) {
+        changes.push({state, skeletons, ms: Math.round(parent.performance.now()-start), y: visible(field) ? field.getBoundingClientRect().top : null});
+        previous = signature;
       }
       frames++;
-      trace.textContent = JSON.stringify({changes, frames});
+      trace.textContent = JSON.stringify({changes, frames, skeletonFrames});
       if (parent.performance.now()-start < 3000) parent.requestAnimationFrame(sample);
       else trace.dataset.done = "true";
     }
@@ -105,4 +109,4 @@ page = page.replace("<body>", "<body>" + seed, 1)
 if st.query_params.get("missing") == "1":
     page = page.replace("/background.webp?v=", "/absent-background.webp?v=").replace("/background.png?v=", "/absent-background.png?v=")
 bridge = scope["ledger_component"]()
-bridge(html=page, reply=None, key="redfish-proof")
+bridge(html=page, reply=None, height=0, key="redfish-proof")

@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><style>
-html,body { margin:0; padding:0; } iframe { display:block; width:100%; height:1px; border:0; }
+html,body { margin:0; padding:0; background:transparent; } iframe { display:block; width:100%; height:0; border:0; background:transparent; }
 </style></head><body>
 <iframe id="ledger" title="股票帳本"></iframe>
 <script>
@@ -39,6 +39,12 @@ function applyHostTheme(host, theme, bg, ink) {
       }
       ${hostScope} [data-testid="stHeader"] button { color: var(--ledger-host-ink); }
       ${hostScope} [data-testid="stWidgetLabel"] p { color: var(--ledger-host-ink); }
+      /* This host style survives the login component being replaced. */
+      ${hostScope} :is([data-testid="stSkeleton"], .stSkeleton) {
+        visibility: hidden !important; opacity: 0 !important;
+        background: transparent !important; animation: none !important;
+        transition: none !important; pointer-events: none !important;
+      }
       ${fishScope} [data-testid="stTextInput"],
       ${fishScope} [data-testid="stTextInput"] :is(div, input, button) {
         background: transparent !important; background-image: none !important;
@@ -261,5 +267,5 @@ window.addEventListener("message", event => {
   }
 });
 send("streamlit:componentReady", {apiVersion:1});
-send("streamlit:setFrameHeight", {height:1});
+send("streamlit:setFrameHeight", {height:0});
 </script></body></html>

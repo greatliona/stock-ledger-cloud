@@ -41,7 +41,7 @@ def ledger_component():
 def preload_login_background(theme_storage_key="stock-ledger-theme"):
     if path := background_asset_path():
         return ledger_component()(preloadBackground=path, themeStorageKey=theme_storage_key,
-                                  key="ledger-background-preload", default=False) is True
+                                  height=0, key="ledger-background-preload", default=False) is True
     return True
 
 
@@ -143,6 +143,14 @@ def render_host_style():
 html:not([data-ledger-toolbar-open]) [data-testid="stHeader"] {
   visibility: hidden !important; pointer-events: none !important;
 }
+/* Streamlit renders a grey skeleton before a custom component is ready.
+   Keep the public background visible instead: real widgets and errors are
+   unaffected, including the eventual ledger iframe. */
+:is([data-testid="stSkeleton"], .stSkeleton) {
+  visibility: hidden !important; opacity: 0 !important;
+  background: transparent !important; animation: none !important;
+  transition: none !important; pointer-events: none !important;
+}
 /* Stale login widgets must disappear immediately, not fade through a grey
    placeholder. This is scoped to the password container, never the ledger. */
 [data-stale="true"] .st-key-ledger-login,
@@ -188,7 +196,9 @@ def render_ledger():
     if rejection:
         st.session_state["quote_reply"] = rejection
     ledger = ledger_component()
-    request = ledger(html=st.session_state["ledger_html"], reply=st.session_state.get("quote_reply"), key="ledger")
+    # Initial zero height prevents the framework's default 44px loading
+    # skeleton. The bridge reports the measured height after HTML loads.
+    request = ledger(html=st.session_state["ledger_html"], reply=st.session_state.get("quote_reply"), height=0, key="ledger")
     if isinstance(request, dict) and isinstance(request.get("symbols"), list) and isinstance(request.get("id"), str) and request["id"] != st.session_state.get("quote_request_id"):
         if job and job.snapshot().get("phase") == "running":
             st.session_state["quote_request_id"] = request["id"]
@@ -202,9 +212,9 @@ def render_ledger():
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.5.98":
+    if st.session_state.get("ledger_page_version") != "L1.5.99":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.5.98"
+        st.session_state["ledger_page_version"] = "L1.5.99"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>

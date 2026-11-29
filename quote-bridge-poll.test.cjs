@@ -25,6 +25,7 @@ vm.runInNewContext(script, context);
 context.requestAnimationFrame = cb => { cb(); return 0; };
 handlers.message({source:parent,data:{type:'streamlit:render',args:{html:'<p>ledger</p>',reply:null}}});
 assert.equal(messages.filter(m=>m.type==='streamlit:setFrameHeight').length,1,'no measurement of unloaded empty document');
+assert.equal(messages.find(m=>m.type==='streamlit:setFrameHeight').height,0,'no placeholder height before the inner ledger loads');
 context.requestAnimationFrame = () => 1;
 handlers.message({source: parent, data: {type: 'streamlit:render', args: {html: '<p>ledger</p>', reply: null}}});
 handlers['frame:load']();
