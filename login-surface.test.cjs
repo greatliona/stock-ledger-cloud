@@ -15,4 +15,8 @@ for(const source of [python,bridge]) {
   assert.match(source,/prefers-reduced-motion: reduce/);
 }
 assert(python.indexOf('stTextInputRootElement')<python.indexOf('if check_password():'),'login style must be emitted before password widget');
+assert.match(python,/\[data-stale="true"\] \.st-key-ledger-login,[^}]*visibility: hidden !important; opacity: 0 !important;/);
+assert.match(python,/\.st-key-ledger-login \{\s+visibility: hidden !important; opacity: 0 !important;/);
+assert.match(python,/\.st-key-ledger-login:has\(\[data-stale="true"\]\)/);
+assert.match(python,/key="ledger_login_password", on_change=submit_password/);
 console.log('PASS: new/native and old/BaseWeb wrappers, nested surfaces, direct pre-login CSS, no opaque shadows');

@@ -102,22 +102,24 @@ def check_password(theme_storage_key="stock-ledger-theme") -> bool:
     # Reserve the password slot FIRST. The zero-height background component
     # still has an outer layout gap in Streamlit; removing it must never move
     # a password widget that is still visible.
-    login = st.empty()
+    login = st.container(key="ledger-login")
     background_ready = preload_login_background(theme_storage_key)
-    with login.container():
-        password = st.text_input("Ledger, passwords please!", type="password", disabled=not background_ready)
-        if not password:
-            return False
+    # Widget callbacks execute before Streamlit redraws the page. Authenticate
+    # here so a successful submission never emits another password widget.
+    def submit_password():
+        password = st.session_state.get("ledger_login_password", "")
+        if background_ready and password and hmac.compare_digest(password, expected_password):
+            st.session_state["password_ok"] = True
+            st.session_state.pop("ledger_login_password", None)
+            st.session_state.pop("ledger_login_error", None)
+        else:
+            st.session_state["ledger_login_error"] = bool(password)
 
-        if not hmac.compare_digest(password, expected_password):
+    with login:
+        st.text_input("Ledger, passwords please!", type="password", disabled=not background_ready,
+                      key="ledger_login_password", on_change=submit_password)
+        if st.session_state.get("ledger_login_error"):
             st.error("密碼不正確")
-            return False
-
-    st.session_state["password_ok"] = True
-    # Remove the entire login slot before the next run swaps in the ledger.
-    # The public wallpaper stays attached to the outer document.
-    login.empty()
-    st.rerun()
     return False
 
 
@@ -128,11 +130,27 @@ st.set_page_config(
     layout="wide",
 )
 
-# Hide before the component mounts; the persistent outer-document button can
-# reveal the original toolbar without rebuilding its controls.
-st.markdown('''<style>
+def render_host_style():
+    # The first delta of every full run also retires any stale login UI.
+    # Keep the original public wallpaper and toolbar untouched.
+    hide_login = '''<style>
+.st-key-ledger-login {
+  visibility: hidden !important; opacity: 0 !important;
+  pointer-events: none !important; transition: none !important; animation: none !important;
+}
+</style>''' if st.session_state.get("password_ok") else ""
+    st.markdown('''<style>
 html:not([data-ledger-toolbar-open]) [data-testid="stHeader"] {
   visibility: hidden !important; pointer-events: none !important;
+}
+/* Stale login widgets must disappear immediately, not fade through a grey
+   placeholder. This is scoped to the password container, never the ledger. */
+[data-stale="true"] .st-key-ledger-login,
+.st-key-ledger-login[data-stale="true"],
+.st-key-ledger-login:has([data-stale="true"]),
+.st-key-ledger-login [data-stale="true"] {
+  visibility: hidden !important; opacity: 0 !important;
+  pointer-events: none !important; transition: none !important; animation: none !important;
 }
 /* Both BaseWeb and newer native Streamlit input structures. Clear every
    nested surface first, then tint exactly the outer input wrapper once. */
@@ -156,7 +174,10 @@ html[data-stock-ledger-theme="redfish"] [data-testid="stTextInput"] :is([data-ba
 @media (prefers-reduced-motion: reduce) {
   html[data-stock-ledger-theme="redfish"] [data-testid="stTextInput"] :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) { transition: none !important; }
 }
-</style>''', unsafe_allow_html=True)
+</style>''' + hide_login, unsafe_allow_html=True)
+
+
+render_host_style()
 
 @st.fragment(run_every=1)
 def render_ledger():
@@ -181,9 +202,9 @@ def render_ledger():
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.5.97":
+    if st.session_state.get("ledger_page_version") != "L1.5.98":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.5.97"
+        st.session_state["ledger_page_version"] = "L1.5.98"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>
