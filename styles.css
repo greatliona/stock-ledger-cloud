@@ -1149,6 +1149,29 @@ tbody tr:last-child td {
   letter-spacing: 0;
 }
 
+.cash-stock-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+.cash-stock-breakdown > span { white-space: nowrap; }
+.cash-stock-breakdown > span::before,
+.asset-chart-tooltip-swatch {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+.cash-stock-cash::before { background: #f87171; }
+.cash-stock-stock::before { background: #fb923c; }
+:root[data-theme="dark"] .cash-stock-cash::before { background: #ef5b91; }
+.cash-stock-breakdown b { color: var(--ink); font-weight: 700; }
+
 .asset-chart-slide canvas,
 #assetChart {
   display: block;

@@ -235,6 +235,9 @@ frame.addEventListener("load", () => {
     doc.addEventListener("load", scheduleResize, true);
     doc.fonts?.ready.then(scheduleResize);
   }
+  // First render must not depend on animation frames in a zero-height or
+  // background iframe; those can be throttled until the frame becomes visible.
+  syncHeight();
   scheduleResize();
   deliver();
 });

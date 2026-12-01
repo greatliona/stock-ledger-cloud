@@ -86,6 +86,9 @@ fixture = dict(holdings=[dict(id="test",symbol="2330.TW",name="台積電",shares
                         dict(date="2026-11-16",cash=120000,cashRecorded=True,stockTotal=920000,stockCost=850000)])
 if st.query_params.get("daily") == "1":
     yesterday = (datetime.now(ZoneInfo("Asia/Taipei")) - timedelta(days=1)).date().isoformat()
+    fixture["history"] = [row for row in fixture["history"] if row["date"] != yesterday]
+    fixture["history"].append(dict(date=yesterday, cash=180000, cashRecorded=True,
+                                   stockTotal=900000, stockCost=850000))
     fixture.update(
         usHoldings=[dict(id="us-test", symbol="VOO", shares=2, avgCost=500, currentPrice=550, side="long")],
         funds=[dict(id="fund-test", name="測試基金", cost=167000, currentValue=350000)],

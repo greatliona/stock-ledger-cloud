@@ -99,24 +99,32 @@ def check_password(theme_storage_key="stock-ledger-theme") -> bool:
     if st.session_state.get("password_ok"):
         return True
 
-    # Reserve the password slot FIRST. The zero-height background component
-    # still has an outer layout gap in Streamlit; removing it must never move
-    # a password widget that is still visible.
-    login = st.container(key="ledger-login")
-    background_ready = preload_login_background(theme_storage_key)
     # Widget callbacks execute before Streamlit redraws the page. Authenticate
     # here so a successful submission never emits another password widget.
     def submit_password():
         password = st.session_state.get("ledger_login_password", "")
-        if background_ready and password and hmac.compare_digest(password, expected_password):
+        # A public decorative image is not an authentication prerequisite.
+        # Re-read the configured password instead of relying on an old callback.
+        expected = st.secrets.get("app", {}).get("password", "")
+        if expected and password and hmac.compare_digest(password, expected):
             st.session_state["password_ok"] = True
             st.session_state.pop("ledger_login_password", None)
             st.session_state.pop("ledger_login_error", None)
-        else:
-            st.session_state["ledger_login_error"] = bool(password)
+            return
+        st.session_state["ledger_login_error"] = bool(password)
 
+    # A reconnect or another rerun may have the submitted widget value without
+    # a fresh on_change event. Validate that server-side value before drawing.
+    if st.session_state.get("ledger_login_password"):
+        submit_password()
+        if st.session_state.get("password_ok"):
+            return True
+
+    # Reserve the password slot first; the public background loads in parallel.
+    login = st.container(key="ledger-login")
+    preload_login_background(theme_storage_key)
     with login:
-        st.text_input("Ledger, passwords please!", type="password", disabled=not background_ready,
+        st.text_input("Ledger, passwords please!", type="password",
                       key="ledger_login_password", on_change=submit_password)
         if st.session_state.get("ledger_login_error"):
             st.error("密碼不正確")
@@ -212,9 +220,9 @@ def render_ledger():
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.5.99":
+    if st.session_state.get("ledger_page_version") != "L1.5.100":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.5.99"
+        st.session_state["ledger_page_version"] = "L1.5.100"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>

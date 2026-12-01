@@ -25,11 +25,11 @@ for(const [id,key,market] of [['stockPieChart','stock','pie-stock'],['categoryPi
   assert.match(article,new RegExp('data-category-daily="'+market+'"'));
   assert.match(article,/h3 class="category-heading"/);
 }
-for(const [id,market] of [['assetChart','all'],['cashValueChart','cash'],['stockValueChart','tw'],['cryptoValueChart','crypto'],['fundValueChart','fund'],['usStockValueChart','us']]) {
+for(const [id,market] of [['assetChart','all'],['cashValueChart','cash'],['stockValueChart','tw'],['cryptoValueChart','crypto'],['fundValueChart','fund'],['usStockValueChart','us'],['cashStockValueChart','cashStock']]) {
   const article=html.slice(html.lastIndexOf('<article',html.indexOf('id="'+id+'"')),html.indexOf('</article>',html.indexOf('id="'+id+'"')));
   assert.match(article,/data-category-total=/);
   assert.match(article,new RegExp('data-category-daily="'+market+'"'));
 }
 state.holdings[0].currentPrice=120;scope.renderSummary();
 assert.equal(pieNodes[0].textContent,'目前總值 $1,300','chart totals refresh after a price update');
-console.log('PASS: four pie totals match slices and cash rules; all six line/four pie DPnL mappings, missing data and summary refresh');
+console.log('PASS: four pie totals match slices and cash rules; all seven line/four pie DPnL mappings, missing data and summary refresh');

@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stock Ledger!</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=L1.5.99" />
-    <link rel="stylesheet" href="styles.css?v=L1.5.99" />
+    <link rel="icon" type="image/png" href="favicon.png?v=L1.5.100" />
+    <link rel="stylesheet" href="styles.css?v=L1.5.100" />
   </head>
   <body>
     <main class="app-shell">
@@ -14,7 +14,7 @@
           <p class="eyebrow">Portfolio Ledger！</p>
           <div class="title-line">
             <h1>Stock Ledger!</h1>
-            <span class="app-version">L1.5.99</span>
+            <span class="app-version">L1.5.100</span>
           </div>
         </div>
         <select id="themeSelect" class="theme-toggle" aria-label="外觀主題">
@@ -340,6 +340,14 @@
             <h3 class="category-heading">美國股市市值<small class="category-current-total" data-category-total="usStockTotal">目前總值 $0</small><small class="category-daily-change daily-change daily-neutral" data-category-daily="us">DPnL —</small></h3>
             <canvas id="usStockValueChart" data-asset-chart="usStock" height="260"></canvas>
           </article>
+          <article class="asset-chart-slide">
+            <h3 class="category-heading">現金＋台股<small class="category-current-total" data-category-total="cashStockTotal">目前總值 $0</small><small class="category-daily-change daily-change daily-neutral" data-category-daily="cashStock">DPnL —</small></h3>
+            <div class="cash-stock-breakdown" aria-label="現金與台股目前金額">
+              <span class="cash-stock-cash">現金 <b data-chart-value="cash">$0</b></span>
+              <span class="cash-stock-stock">台股 <b data-chart-value="stockTotal">$0</b></span>
+            </div>
+            <canvas id="cashStockValueChart" data-asset-chart="cashStock" height="260" aria-label="現金與台灣股市疊加市值折線圖"></canvas>
+          </article>
         </div>
         <details class="history-details">
           <summary>History！</summary>
@@ -514,6 +522,6 @@
     </template>
 
     <script src="xlsx.mini.min.js?v=0.20.3"></script>
-    <script src="app.js?v=L1.5.99"></script>
+    <script src="app.js?v=L1.5.100"></script>
   </body>
 </html>

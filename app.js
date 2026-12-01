@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.99", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.100", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -1154,6 +1154,9 @@ function renderSummary() {
   const totals = getPortfolioTotals();
   document.querySelectorAll("[data-category-total]").forEach((node) => {
     node.textContent = `目前總值 ${money(totals[node.dataset.categoryTotal])}`;
+  });
+  document.querySelectorAll("[data-chart-value]").forEach((node) => {
+    node.textContent = money(totals[node.dataset.chartValue]);
   });
   const pieTotals = getPieChartTotals(totals);
   document.querySelectorAll("[data-pie-total]").forEach((node) => {
@@ -2551,8 +2554,9 @@ function drawAssetChart(canvas, mode = "combined") {
     const fundY = padding.top + chartHeight - ((fundTotal - min) / range) * chartHeight;
     const cryptoY = padding.top + chartHeight - ((fundTotal + cryptoTotal - min) / range) * chartHeight;
     const stockY = padding.top + chartHeight - ((fundTotal + cryptoTotal + stockTotal - min) / range) * chartHeight;
+    const stockOnlyY = padding.top + chartHeight - ((stockTotal - min) / range) * chartHeight;
     const totalY = padding.top + chartHeight - ((cryptoTotal + stockTotal + fundTotal + cash - min) / range) * chartHeight;
-    return { x, valueY, stockY, fundY, cryptoY, totalY, item, stockTotal, fundTotal, cryptoTotal, cash, value };
+    return { x, valueY, stockY, stockOnlyY, fundY, cryptoY, totalY, item, stockTotal, fundTotal, cryptoTotal, cash, value };
   });
   updateAssetChartHoverData(canvas, mode, points, {
     left: padding.left,
@@ -2570,6 +2574,12 @@ function drawAssetChart(canvas, mode = "combined") {
       fillStackedBand(context, points, "stockY", "cryptoY", assetChartColors.stockFill);
       fillStackedBand(context, points, "totalY", "stockY", assetChartColors.cashFill);
     }
+  } else if (mode === "cashStock") {
+    if (points.length === 1) drawSingleStackedColumn(context, points[0], padding, chartWidth, chartHeight, mode);
+    else {
+      fillStackedArea(context, points, padding.top + chartHeight, "stockOnlyY", assetChartColors.stockFill);
+      fillStackedBand(context, points, "valueY", "stockOnlyY", assetChartColors.cashFill);
+    }
   } else {
     fillStackedArea(context, points, padding.top + chartHeight, "valueY", getSingleAssetChartColor(mode, "fill"));
   }
@@ -2581,6 +2591,9 @@ function drawAssetChart(canvas, mode = "combined") {
     drawAssetLine(context, points, "cryptoY", assetChartColors.cryptoLine, 4.5, (point) => point.cryptoTotal > 0);
     drawAssetLine(context, points, "stockY", assetChartColors.stockLine, 4);
     drawAssetLine(context, points, "totalY", assetChartColors.cashLine, 4.5, (point) => point.cash > 0);
+  } else if (mode === "cashStock") {
+    drawAssetLine(context, points, "stockOnlyY", assetChartColors.stockLine, 4);
+    drawAssetLine(context, points, "valueY", assetChartColors.cashLine, 4.5, point => point.cash > 0);
   } else {
     drawAssetLine(context, points, "valueY", getSingleAssetChartColor(mode, "line"), 4.5);
   }
@@ -2667,6 +2680,13 @@ function findHoveredAssetChartPoint(points, pointerX, pointerY, bounds) {
 }
 
 function getAssetChartTooltipRows(point, mode) {
+  if (mode === "cashStock") {
+    return [
+      {label:"現金＋台股", value:point.value},
+      {label:"現金", value:point.cash, color:assetChartColors.cashLine, missing:!hasRecordedCash(point.item)},
+      {label:"台灣股市", value:point.stockTotal, color:assetChartColors.stockLine},
+    ];
+  }
   if (mode === "combined") {
     return [
       { label: "合併市值", value: point.value, color: "#17211c" },
@@ -2693,7 +2713,7 @@ function showAssetChartTooltip(canvas, point, pointerX, pointerY) {
   if (!interaction) return;
 
   const rows = getAssetChartTooltipRows(point, interaction.mode)
-    .filter((row) => toNumber(row.value) !== 0);
+    .filter((row) => interaction.mode === "cashStock" || toNumber(row.value) !== 0);
   if (!rows.length) {
     hideAssetChartTooltip(canvas);
     return;
@@ -2703,8 +2723,8 @@ function showAssetChartTooltip(canvas, point, pointerX, pointerY) {
     <strong>${escapeHTML(point.item.date || "")}</strong>
     ${rows.map((row) => `
       <span class="asset-chart-tooltip-row">
-        <span>${row.label}</span>
-        <b>${money(row.value)}</b>
+        <span>${interaction.mode === "cashStock" && row.color ? `<i class="asset-chart-tooltip-swatch" style="background:${row.color}"></i>` : ""}${row.label}</span>
+        <b>${row.missing ? "未紀錄" : money(row.value)}</b>
       </span>
     `).join("")}
   `;
@@ -2758,6 +2778,7 @@ function getAssetChartValue(item, mode) {
   const cryptoTotal = toNumber(item.cryptoTotal);
   const cash = getRecordedCash(item);
   if (mode === "stock") return stockTotal;
+  if (mode === "cashStock") return stockTotal + cash;
   if (mode === "usStock") return usStockTotal;
   if (mode === "fund") return fundTotal;
   if (mode === "cash") return cash;
@@ -3512,10 +3533,23 @@ function assetChartAreaColor(color) {
   return darkFills[color] || color;
 }
 
-function drawSingleStackedColumn(context, point, padding, chartWidth, chartHeight) {
+function drawSingleStackedColumn(context, point, padding, chartWidth, chartHeight, mode = "combined") {
   const baselineY = padding.top + chartHeight;
   const columnWidth = Math.min(120, Math.max(54, chartWidth * 0.22));
   const x = point.x - columnWidth / 2;
+
+  if (mode === "cashStock") {
+    context.fillStyle = assetChartAreaColor(assetChartColors.stockFill);
+    context.fillRect(x, point.stockOnlyY, columnWidth, baselineY - point.stockOnlyY);
+    context.fillStyle = assetChartAreaColor(assetChartColors.cashFill);
+    context.fillRect(x, point.valueY, columnWidth, point.stockOnlyY - point.valueY);
+    context.lineWidth = 1.5;
+    context.strokeStyle = assetChartColors.stockLine;
+    context.strokeRect(x, point.stockOnlyY, columnWidth, baselineY - point.stockOnlyY);
+    context.strokeStyle = assetChartColors.cashLine;
+    context.strokeRect(x, point.valueY, columnWidth, point.stockOnlyY - point.valueY);
+    return;
+  }
 
   context.fillStyle = assetChartAreaColor(assetChartColors.fundFill);
   context.fillRect(x, point.fundY, columnWidth, baselineY - point.fundY);
@@ -3584,7 +3618,9 @@ function assetChartMarkerColor(lineColor) {
 }
 
 function drawAssetLegend(context, x, y, mode = "combined") {
-  const items = mode === "stock"
+  const items = mode === "cashStock"
+    ? [{label:"現金", color:assetChartColors.cashFill}, {label:"台灣股市", color:assetChartColors.stockFill}]
+    : mode === "stock"
     ? [{ label: "台灣股市", color: assetChartColors.stockFill }]
     : mode === "fund"
       ? [{ label: "基金", color: assetChartColors.fundFill }]
@@ -4271,7 +4307,7 @@ function getPieDailyChange(kind, now = new Date()) {
   const cashPart = () => ({...getCashDailyChange(now), label:"台幣現金"});
   const currencyPart = currency => ({...getCurrencyCashDailyChange(currency, now), label:currency + " 現金"});
   let parts;
-  if (kind === "stock") parts = [positionPart("tw", "台股"), cashPart()];
+  if (kind === "stock" || kind === "cashStock") parts = [positionPart("tw", "台股"), cashPart()];
   else if (kind === "crypto") parts = [positionPart("crypto", "加密合約"), currencyPart("USDT")];
   else if (kind === "usStock") parts = [positionPart("us", "美股")];
   else if (kind === "category") parts = [positionPart("tw", "台股"), positionPart("us", "美股"),
@@ -4286,7 +4322,7 @@ function getPieDailyChange(kind, now = new Date()) {
     part.label + "（" + (part.reason || part.missing?.map(item => item.name + "：" + item.reason).join("；") || "部分標的缺少昨價") + "）").join("；") : "";
   const partial = missing.length > 0;
   if (partial && (kind !== "category" || !compared.length)) return {available:false, date, parts, reason};
-  const current = getPieChartTotals()[kind];
+  const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal : getPieChartTotals()[kind];
   if (!Number.isFinite(current) || current < 0) return {available:false, date, parts, reason:"目前圓餅總額無效"};
   // Reconcile exactly to the displayed components before formatting/truncation.
   // Never mix per-position last prices with an independent settlement total.
@@ -4303,8 +4339,9 @@ function pieDailyChangeContent(kind, now = new Date()) {
   const text = change.available
     ? `DPnL ${dailyChangeMoney(change.amount)}${change.partial ? "（部分）" : " " + (change.pct === null ? "—" : signedPercent(change.pct, 2))}`
     : "DPnL —";
-  const scope = {stock:"台股＋台幣現金",category:"圓餅圖內全部資產與現金",crypto:"合約權益＋USDT",usStock:"美股持股，不含美元現金"}[kind] || "未知範圍";
-  const title = `圓餅圖比較 ${change.date} 的相同分項基準；${scope}。` + (change.partial
+  const scope = {stock:"台股＋台幣現金",cashStock:"台股＋台幣現金",category:"圓餅圖內全部資產與現金",crypto:"合約權益＋USDT",usStock:"美股持股，不含美元現金"}[kind] || "未知範圍";
+  const chartName = kind === "cashStock" ? "折線圖" : "圓餅圖";
+  const title = `${chartName}比較 ${change.date} 的相同分項基準；${scope}。` + (change.partial
     ? "僅加總有基準的分項，不計整體百分比。已計入：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。\n" + change.reason
     : change.available
     ? "DPnL 為分項未截尾金額加總；%＝合計 DPnL／（目前圖內總額－合計 DPnL），不使用另一份每日結帳總額。分項：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。包含現金轉入轉出；不是單純資產總額變動。"
@@ -4315,6 +4352,7 @@ function pieDailyChangeContent(kind, now = new Date()) {
 
 function categoryDailyChangeContent(market, now = new Date()) {
   if (market.startsWith("pie-")) return pieDailyChangeContent(market.slice(4), now);
+  if (market === "cashStock") return pieDailyChangeContent("cashStock", now);
   if (market === "cash") {
     const change = getCashDailyChange(now);
     const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}` : "DPnL —";
@@ -4413,7 +4451,7 @@ function getPortfolioTotals() {
   const fundPnlPct = fundCost ? (fundPnl / fundCost) * 100 : 0;
   const cryptoPnlPct = cryptoCost ? (cryptoPnl / cryptoCost) * 100 : 0;
   const pnlPct = cost ? (pnl / cost) * 100 : 0;
-  return { cost, value, cash, stockTotal, usStockTotal, usStockMarketValue, usCashUsd, usCashTwd, fundTotal, cryptoTotal, stockCost, usStockCost, fundCost, cryptoCost, stockPnl, usStockPnl, fundPnl, cryptoPnl, stockPnlPct, usStockPnlPct, fundPnlPct, cryptoPnlPct, pnl, pnlPct };
+  return { cost, value, cash, stockTotal, cashStockTotal:cash + stockTotal, usStockTotal, usStockMarketValue, usCashUsd, usCashTwd, fundTotal, cryptoTotal, stockCost, usStockCost, fundCost, cryptoCost, stockPnl, usStockPnl, fundPnl, cryptoPnl, stockPnlPct, usStockPnlPct, fundPnlPct, cryptoPnlPct, pnl, pnlPct };
 }
 
 function backfillHistoryCosts() {

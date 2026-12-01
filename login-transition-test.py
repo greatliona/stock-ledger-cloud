@@ -38,7 +38,7 @@ app = AppTest.from_string(script)
 app.session_state["ready"] = False
 app.run()
 assert not app.exception
-assert len(app.text_input) == 1 and app.text_input[0].proto.disabled
+assert len(app.text_input) == 1 and not app.text_input[0].proto.disabled
 assert [child.type for child in app.main] == ["main", "markdown", "flex_container", "text_input", "markdown"], [child.type for child in app.main]
 app.session_state["ready"] = True
 app.run()
@@ -57,4 +57,20 @@ assert ".st-key-ledger-login {" in app.markdown[0].value
 assert [m.value for m in app.markdown[1:]] == ["SYNTHETIC LEDGER"]
 app.run()
 assert len(app.text_input) == 0 and [m.value for m in app.markdown[1:]] == ["SYNTHETIC LEDGER"]
-print("PASS: password slot precedes background; wrong password stays locked; successful callback mounts ledger in exactly one run without emitting login")
+stalled = AppTest.from_string(script)
+stalled.session_state["ready"] = False
+stalled.run()
+stalled.text_input[0].set_value("test-only").run()
+assert stalled.session_state["password_ok"] is True and len(stalled.text_input) == 0
+reconnect = AppTest.from_string(script)
+reconnect.session_state["ledger_login_password"] = "test-only"
+reconnect.session_state["ready"] = False
+reconnect.run()
+assert reconnect.session_state["password_ok"] is True and len(reconnect.text_input) == 0
+assert "SYNTHETIC LEDGER" in [m.value for m in reconnect.markdown]
+wrong = AppTest.from_string(script)
+wrong.session_state["ledger_login_password"] = "incorrect"
+wrong.run()
+assert len(wrong.text_input) == 1 and wrong.error[0].value == "密碼不正確"
+assert not any(m.value == "SYNTHETIC LEDGER" for m in wrong.markdown)
+print("PASS: password callback and submitted-value recovery, failed/stalled public preload never blocks correct password, wrong password remains locked")
