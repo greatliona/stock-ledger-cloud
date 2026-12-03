@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.102", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.103", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -433,6 +433,7 @@ const els = {
 };
 
 els.assetCharts.forEach(setupAssetChartHover);
+setupCategoryDailyDetails();
 
 els.settlementDate.value = formatDateForInput(todayISO());
 els.cash.value = state.cash ? String(state.cash) : "";
@@ -4300,7 +4301,7 @@ function getCurrencyCashDailyChange(currency, now = new Date()) {
 
 function getCashStockSettlementChange(date, current, reason) {
   if (!Number.isFinite(current) || !Number.isFinite(state.cash) || state.cash < 0) {
-    return {available:false, date, reason:"目前折線圖總額或台幣現金無效"};
+    return {available:false, date, reason:"目前現金＋台股總額或台幣現金無效"};
   }
   let previous;
   for (const item of state.history || []) {
@@ -4313,7 +4314,7 @@ function getCashStockSettlementChange(date, current, reason) {
   if (!previous) return {available:false, date, reason:reason + "。也沒有可比較的現金＋台股總額紀錄。"};
   const basis = getAssetChartValue(previous, "cashStock");
   const amount = current - basis;
-  if (!Number.isFinite(amount)) return {available:false, date, reason:"折線圖總額差異無效"};
+  if (!Number.isFinite(amount)) return {available:false, date, reason:"現金＋台股總額差異無效"};
   const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
   return {available:true, date, comparisonDate:previous.date, current, amount, basis, pct, reason, settlement:true};
 }
@@ -4342,9 +4343,11 @@ function getPieDailyChange(kind, now = new Date()) {
     part.label + "（" + (part.reason || part.missing?.map(item => item.name + "：" + item.reason).join("；") || "部分標的缺少昨價") + "）").join("；") : "";
   const partial = missing.length > 0;
   // A newly opened or replaced position can lack an individual prior price.
-  // Use both sides of the same saved chart point; never mix dates or treat
-  // unrecorded cash as zero to manufacture a total.
-  if (partial && kind === "cashStock") return getCashStockSettlementChange(date, getPortfolioTotals().cashStockTotal, reason);
+  // Compare net to net, not the allocation pie's positive-only subtotal
+  // against a history entry that only stores the net settlement value.
+  if (partial && (kind === "cashStock" || kind === "stock")) {
+    return getCashStockSettlementChange(date, getPortfolioTotals().cashStockTotal, reason);
+  }
   if (partial && (kind !== "category" || !compared.length)) return {available:false, date, parts, reason};
   const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal : getPieChartTotals()[kind];
   if (!Number.isFinite(current) || current < 0) return {available:false, date, parts, reason:"目前圓餅總額無效"};
@@ -4365,9 +4368,11 @@ function pieDailyChangeContent(kind, now = new Date()) {
   if (change.settlement) {
     const previousDay = change.comparisonDate === change.date;
     const pct = change.pct === null ? "—" : signedPercent(change.pct, 2);
-    const text = previousDay ? `DPnL ${dailyChangeMoney(change.amount)} ${pct}（總額）`
+    const label = kind === "stock" ? "結帳總額" : "總額";
+    const text = previousDay ? `DPnL ${dailyChangeMoney(change.amount)} ${pct}（${label}）`
       : `總額變動 ${dailyChangeMoney(change.amount)} ${pct}（較 ${change.comparisonDate}）`;
     const title = `目前現金＋台股總額 ${money(change.current)} − ${change.comparisonDate} 紀錄總額 ${money(change.basis)}。`
+      + (kind === "stock" ? "比較結帳淨額；圓餅配置只顯示正值，若有負值部位，圖上總額可能不同。" : "")
       + "不要求持股相同；包含買賣後的現金變動與資金轉入轉出，不等於交易獲利。\n" + change.reason;
     return {text, title, className};
   }
@@ -4399,8 +4404,9 @@ function categoryDailyChangeContent(market, now = new Date()) {
     ? `DPnL ${dailyChangeMoney(change.amount)} ${signedPercent(change.pct, 2)}${change.partial ? "（部分）" : ""}`
     : "DPnL —";
   const detail = change.count ? `已比較 ${change.compared}/${change.count} 筆` : "目前無持倉可比較";
-  const title = `比較 ${previousPriceDate(dailyPriceDate(now))} 最後紀錄；${detail}。金額加總標的 DPnL，%以昨價部位金額加權，不直接平均。加密%不是保證金報酬率。不含現金／USDT、加減碼、匯率變動或已實現損益。`
-    + (change.missing.length ? "\n" + change.missing.map(item => item.name + "：" + item.reason).join("；") : "");
+  const title = `比較 ${previousPriceDate(dailyPriceDate(now))} 最後紀錄；${detail}。`
+    + (change.missing.length ? "\n未計入：\n" + change.missing.map(item => item.name + "：" + item.reason).join("\n") : "")
+    + "\n金額加總標的 DPnL，%以昨價部位金額加權，不直接平均。加密%不是保證金報酬率。不含現金／USDT、加減碼、匯率變動或已實現損益。";
   const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
   return {text, title, className:"category-daily-change daily-change " + tone};
 }
@@ -4409,9 +4415,90 @@ function renderCategoryDailyChanges(now = new Date()) {
   for (const node of document.querySelectorAll("[data-category-daily]")) {
     const content = categoryDailyChangeContent(node.dataset.categoryDaily, now);
     node.textContent = content.text;
-    node.title = content.title;
+    node.dataset.dailyDetail = content.title;
     node.className = content.className;
   }
+}
+
+function setupCategoryDailyDetails() {
+  const triggers = document.querySelectorAll("[data-category-daily]");
+  if (!triggers.length) return;
+  const popup = document.createElement("div");
+  popup.id = "category-daily-detail";
+  popup.className = "category-daily-detail";
+  popup.setAttribute("role", "tooltip");
+  popup.hidden = true;
+  document.body.append(popup); // Outside the carousels, which clip their children.
+  let active = null, pinned = false, hideTimer;
+  const cancelHide = () => clearTimeout(hideTimer);
+  function close() {
+    cancelHide();
+    if (active) {
+      active.setAttribute("aria-expanded", "false");
+      active.removeAttribute("aria-describedby");
+    }
+    active = null;
+    pinned = false;
+    popup.hidden = true;
+  }
+  function place() {
+    const rect = active.getBoundingClientRect();
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 8));
+    const below = rect.bottom + 6;
+    const top = below + popup.offsetHeight <= window.innerHeight - 8
+      ? below : Math.max(8, rect.top - popup.offsetHeight - 6);
+    popup.style.left = left + "px";
+    popup.style.top = top + "px";
+  }
+  function show(node, pin = false) {
+    const text = node.dataset.dailyDetail;
+    if (!text || (pinned && active !== node && !pin)) return;
+    if (active !== node) close();
+    cancelHide();
+    active = node;
+    pinned ||= pin;
+    popup.textContent = text;
+    popup.hidden = false;
+    node.setAttribute("aria-expanded", "true");
+    node.setAttribute("aria-describedby", popup.id);
+    place();
+  }
+  function toggle(node) {
+    if (active === node && pinned) close();
+    else show(node, true);
+  }
+  function queueHide() {
+    cancelHide();
+    if (!pinned) hideTimer = setTimeout(close, 180);
+  }
+  const observer = new MutationObserver(records => {
+    if (active && records.some(record => record.target === active)) show(active);
+  });
+  for (const node of triggers) {
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-expanded", "false");
+    node.setAttribute("aria-controls", popup.id);
+    node.addEventListener("pointerenter", event => {
+      if (event.pointerType !== "touch") show(node);
+    });
+    node.addEventListener("pointerleave", queueHide);
+    node.addEventListener("click", () => toggle(node));
+    node.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      toggle(node);
+    });
+    observer.observe(node, {attributes:true, attributeFilter:["data-daily-detail"]});
+  }
+  popup.addEventListener("pointerenter", cancelHide);
+  popup.addEventListener("pointerleave", queueHide);
+  document.addEventListener("pointerdown", event => {
+    if (active && !active.contains(event.target) && !popup.contains(event.target)) close();
+  });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") close(); });
+  document.addEventListener("scroll", event => { if (active && event.target !== popup) close(); }, true);
+  window.addEventListener("resize", close);
 }
 
 function dailyChangeMoney(value) {

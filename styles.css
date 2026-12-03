@@ -2564,6 +2564,34 @@ button:disabled {
   font-size: .72rem;
   line-height: 1.4;
 }
+[data-category-daily] {
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+[data-category-daily]:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.category-daily-detail {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(26rem, calc(100vw - 16px));
+  max-height: min(60vh, 320px);
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: .78rem;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .fund-card-list { display: grid; gap: 8px; }
 .fund-card-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .fund-card-fields strong, .contract-readonly-value { display: block; font-size: 0.9rem; overflow-wrap: anywhere; }

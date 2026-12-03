@@ -29,7 +29,13 @@ assert.equal(change.basis,1080000,'use same-date cash + TW settlement, not unrel
 assert.equal(change.amount,-40000,'compare all holdings even after buys and sells');
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$40.0K -3.7%（總額）');
 assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/2026-11-30 紀錄總額 \$1,080,000/);
-assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL —','stock pie behavior is unchanged');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$40.0K -3.7%（結帳總額）','stock pie gets the same settlement fallback');
+state.holdings.push({id:'negative',symbol:'SHORT',shares:1000,avgCost:10,currentPrice:120,side:'short'});
+assert.equal(scope.getPieChartTotals().stock,1040000,'allocation still shows its positive slices only');
+assert.equal(scope.getPieDailyChange('stock',now).current,940000,'compare net to net, not positive slices to net history');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$140.0K -12.96%（結帳總額）');
+assert.match(scope.categoryDailyChangeContent('pie-stock',now).title,/結帳淨額.*圓餅配置只顯示正值/);
+state.holdings.pop();
 state.cash = 160000;
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$0.0K +0%（總額）','moving cash to a new position alone is not a loss');
 state.cash = 120000;
@@ -44,8 +50,10 @@ state.history = [
 change = scope.getPieDailyChange('cashStock',now);
 assert.equal(change.comparisonDate,'2026-11-28','take the latest complete past point, regardless of ordering');
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'總額變動 +$40.0K +4%（較 2026-11-28）');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'總額變動 +$40.0K +4%（較 2026-11-28）');
 state.history = state.history.filter(item => !['2026-11-28','2026-11-25'].includes(item.date));
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL —','no full history means no fabricated zero baseline');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL —','same missing full baseline for the stock pie');
 state.history.push({date:'2026-11-30',cash:0,cashRecorded:true,stockTotal:0});
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$1040.0K —（總額）','zero baseline supports an amount but not a nonzero percentage');
 state.history = savedHistory;

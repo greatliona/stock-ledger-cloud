@@ -46,7 +46,7 @@ state.cash+=10000;state.holdings[0].currentPrice-=10;
 assert.equal(scope.getPieDailyChange('stock',now).amount,-70000,'equal stock/cash reallocation cancels');
 scope.renderCategoryDailyChanges(now);
 assert.equal(nodes[0].textContent,'DPnL -$70.0K -6.31%');assert.match(nodes[0].className,/loss/);
-assert.match(nodes[0].title,/台股＋台幣現金/);
+assert.match(nodes[0].dataset.dailyDetail,/台股＋台幣現金/);
 previous.cashRecorded=false;previous.cash=0;
 assert.equal(scope.getPieDailyChange('stock',now).available,false,'missing cash never masquerades as stock-only pie change');
 state.usCashUsd=500;
@@ -60,8 +60,8 @@ state.holdings.push({id:'new',symbol:'NEW',shares:1,avgCost:10,currentPrice:10})
 delete previous.cryptoCashUsdt;
 scope.renderCategoryDailyChanges(now);
 assert.equal(nodes[1].textContent,'DPnL -$12.8K（部分）','include known positions even if siblings have no prior price');
-assert.match(nodes[1].title,/NEW：無前一日最後紀錄價/);
-assert.match(nodes[1].title,/缺少前一日 USDT 現金紀錄/);
+assert.match(nodes[1].dataset.dailyDetail,/NEW：無前一日最後紀錄價/);
+assert.match(nodes[1].dataset.dailyDetail,/缺少前一日 USDT 現金紀錄/);
 state.holdings.pop();previous.cryptoCashUsdt=500;
 previous.cashRecorded=true;previous.stockTotal=0;
 state.cash=200000;state.holdings=[];
@@ -69,7 +69,7 @@ assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL +$200.
 state.cash=0;
 assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL +$0.0K +0%');
 previous.date='2026-11-21';
-assert.equal(scope.getPieDailyChange('stock',now).available,false,'strict previous Taiwan day, no older fallback');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'總額變動 +$0.0K +0%（較 2026-11-21）','an older complete settlement is explicitly dated');
 scope.renderCategoryDailyChanges(now);
 assert.match(nodes[1].textContent,/（部分）$/,'price history alone still produces a labeled subtotal');
 state.dailyPriceHistory=[];
