@@ -25,6 +25,7 @@ change=ctx.getCategoryDailyChange('tw',now);
 assert.equal(change.partial,true);assert.equal(change.compared,3);assert.equal(change.count,4);
 assert.match(ctx.categoryDailyChangeContent('tw',now).text,/（部分）/);
 assert.match(ctx.categoryDailyChangeContent('tw',now).title,/M：無前一日/);
+assert.doesNotMatch(ctx.categoryDailyChangeContent('tw',now).title,/加權|加減碼|報酬率/,'missing data only, no generic DPnL description');
 add('us',{id:'u',symbol:'U',shares:2,currentPrice:90},{price:100});
 assert.equal(ctx.getCategoryDailyChange('us',now).amount,-640);
 assert.match(ctx.categoryDailyChangeContent('us',now).className,/loss/);
@@ -48,6 +49,7 @@ assert.equal(total.count,9);assert.equal(total.compared,7);assert.equal(total.pa
 assert.equal(total.missing.length,2);
 ctx.renderCategoryDailyChanges(now);
 assert.match(nodes[0].textContent,/DPnL.*部分/);assert.match(nodes[1].textContent,/DPnL -\$0.6K -10%/);
+assert.equal(nodes[1].dataset.dailyDetail,'','complete category DPnL has no tooltip');
 assert.equal(nodes[4].textContent,'DPnL -$0.5K -3.2%（部分）');assert.match(nodes[4].className,/loss/);
 state.usHoldings[0].currentPrice=120;
 ctx.renderCategoryDailyChanges(now);

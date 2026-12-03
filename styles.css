@@ -2564,12 +2564,12 @@ button:disabled {
   font-size: .72rem;
   line-height: 1.4;
 }
-[data-category-daily] {
+[data-category-daily][data-daily-detail]:not([data-daily-detail=""]) {
   cursor: help;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
-[data-category-daily]:focus-visible {
+[data-category-daily][role="button"]:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 3px;
 }

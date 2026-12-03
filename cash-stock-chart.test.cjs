@@ -16,7 +16,7 @@ assert.equal(scope.getPortfolioTotals().cashStockTotal,1040000);
 assert.equal(scope.getAssetChartValue({date:'2026-11-30',stockTotal:900000,cash:200000,cashRecorded:true,fundTotal:9000000,cryptoTotal:8000000,usStockTotal:7000000},'cashStock'),1100000);
 assert.equal(scope.getAssetChartValue({date:'2026-06-01',stockTotal:900000,cash:999999,cashRecorded:false},'cashStock'),900000,'unrecorded cash is not included');
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$70.0K -6.31%');
-assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/折線圖比較/);
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).title,'','ordinary DPnL needs no explanation');
 scope.renderSummary();assert.equal(totalNode.textContent,'目前總值 $1,040,000');assert.deepEqual(names.map(n=>n.textContent),['$120,000','$920,000']);
 // An old holding was sold and a new one bought. It has no prior price,
 // but the saved cash and stock totals still cover the same asset scope.
@@ -28,13 +28,14 @@ let change = scope.getPieDailyChange('cashStock',now);
 assert.equal(change.basis,1080000,'use same-date cash + TW settlement, not unrelated assets');
 assert.equal(change.amount,-40000,'compare all holdings even after buys and sells');
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$40.0K -3.7%（總額）');
-assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/2026-11-30 紀錄總額 \$1,080,000/);
+assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/改比 2026-11-30 結帳淨額（含台幣現金）：\$1,040,000 − \$1,080,000/);
+assert.doesNotMatch(scope.categoryDailyChangeContent('pie-stock',now).title,/負值部位/,'only explain the net/positive difference when it occurs');
 assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$40.0K -3.7%（結帳總額）','stock pie gets the same settlement fallback');
 state.holdings.push({id:'negative',symbol:'SHORT',shares:1000,avgCost:10,currentPrice:120,side:'short'});
 assert.equal(scope.getPieChartTotals().stock,1040000,'allocation still shows its positive slices only');
 assert.equal(scope.getPieDailyChange('stock',now).current,940000,'compare net to net, not positive slices to net history');
 assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$140.0K -12.96%（結帳總額）');
-assert.match(scope.categoryDailyChangeContent('pie-stock',now).title,/結帳淨額.*圓餅配置只顯示正值/);
+assert.match(scope.categoryDailyChangeContent('pie-stock',now).title,/圓餅總額未計負值部位/);
 state.holdings.pop();
 state.cash = 160000;
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$0.0K +0%（總額）','moving cash to a new position alone is not a loss');

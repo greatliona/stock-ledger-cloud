@@ -41,6 +41,8 @@ assert.match(ctx.dailyChangeMarkup('crypto',crypto,day2),/DPnL \+\$12.8K \+3.03%
 assert.match(ctx.dailyChangeMarkup('us',us,day2),/daily-change loss/);
 assert.match(ctx.dailyChangeMarkup('tw',tw,day2),/DPnL \+\$5.0K \+4.76%/);
 assert.match(ctx.dailyChangeMarkup('tw',{...tw,id:'missing'},day2),/>DPnL —<\/span>/);
+assert.equal(ctx.dailyChangeContent('tw',tw,day2).title,'','normal per-holding DPnL needs no help text');
+assert.match(ctx.dailyChangeContent('tw',{...tw,id:'missing'},day2).title,/無前一日最後紀錄價/);
 for (const [amount, expected] of [[6200,'+$6.2K'],[6299.99,'+$6.2K'],[-6299.99,'-$6.2K'],[6000,'+$6.0K'],[99,'+$0.0K'],[-99,'-$0.0K'],[0,'+$0.0K'],[1000000,'+$1000.0K']]) {
   assert.equal(ctx.dailyChangeMoney(amount),expected);
 }

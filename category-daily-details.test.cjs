@@ -8,7 +8,7 @@ function target(detail) {
     attrs, dataset:{dailyDetail:detail}, style:{}, offsetWidth:285, offsetHeight:115,
     addEventListener(name, callback) { listeners[name] = callback; },
     setAttribute(name, value) { attrs[name] = value; },
-    removeAttribute(name) { delete attrs[name]; },
+    removeAttribute(name) { delete attrs[name]; if (name === "tabindex") delete this.tabIndex; },
     contains(node) { return node === this; },
     getBoundingClientRect() { return {left:270, top:365, bottom:387}; },
     dispatch(name, fields = {}) { listeners[name]?.({target:this, preventDefault(){}, ...fields}); },
@@ -16,8 +16,9 @@ function target(detail) {
 }
 const partial = target("比較 2026-12-02 最後紀錄；已比較 6/7 筆。\n未計入：\nNEW：無前一日最後紀錄價");
 const missing = target("缺少完整分項比較基準：無前一日現金紀錄。");
+const normal = target("");
 const popup = target();
-const document = Object.assign(target(), {querySelectorAll:()=>[partial,missing], createElement:()=>popup, body:{append(node) { assert.equal(node,popup); }}});
+const document = Object.assign(target(), {querySelectorAll:()=>[partial,missing,normal], createElement:()=>popup, body:{append(node) { assert.equal(node,popup); }}});
 const window = Object.assign(target(), {innerWidth:320, innerHeight:400});
 let runObserver, timerId = 0;
 const timers = new Map();
@@ -30,6 +31,11 @@ vm.runInContext(source.match(/^function setupCategoryDailyDetails\([^]*?^}/m)[0]
 context.setupCategoryDailyDetails();
 assert(popup.hidden);
 assert.equal(partial.tabIndex,0);
+assert.equal(normal.tabIndex,undefined);
+assert.equal(normal.attrs.role,undefined);
+normal.dispatch("pointerenter",{pointerType:"mouse"});
+normal.dispatch("click");
+assert(popup.hidden, "ordinary DPnL never opens a detail box");
 partial.dispatch("pointerenter",{pointerType:"mouse"});
 assert(!popup.hidden, "mouse hover opens the app tooltip immediately");
 assert.match(popup.textContent,/已比較 6\/7 筆.*\n未計入：\nNEW：無前一日/);
@@ -60,4 +66,15 @@ assert(!popup.hidden);
 document.dispatch("keydown",{key:"Escape"});
 assert(popup.hidden);
 assert.equal(missing.attrs["aria-expanded"],"false");
-console.log("PASS: DPnL hover, tap, keyboard, viewport fit, and refreshed missing-item details");
+missing.dispatch("click");
+missing.dataset.dailyDetail = "";
+runObserver([{target:missing}]);
+assert(popup.hidden, "resolving an exception closes the pinned popup");
+assert.equal(missing.attrs.role,undefined);
+assert.equal(missing.tabIndex,undefined);
+normal.dataset.dailyDetail = "今日資料更新後出現缺項";
+runObserver([{target:normal}]);
+assert.equal(normal.attrs.role,"button");
+normal.dispatch("click");
+assert.equal(popup.textContent,normal.dataset.dailyDetail);
+console.log("PASS: exception-only DPnL popup, hover/tap/keyboard, viewport fit and live state transitions");

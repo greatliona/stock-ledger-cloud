@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.103", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.104", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -4371,21 +4371,18 @@ function pieDailyChangeContent(kind, now = new Date()) {
     const label = kind === "stock" ? "結帳總額" : "總額";
     const text = previousDay ? `DPnL ${dailyChangeMoney(change.amount)} ${pct}（${label}）`
       : `總額變動 ${dailyChangeMoney(change.amount)} ${pct}（較 ${change.comparisonDate}）`;
-    const title = `目前現金＋台股總額 ${money(change.current)} − ${change.comparisonDate} 紀錄總額 ${money(change.basis)}。`
-      + (kind === "stock" ? "比較結帳淨額；圓餅配置只顯示正值，若有負值部位，圖上總額可能不同。" : "")
-      + "不要求持股相同；包含買賣後的現金變動與資金轉入轉出，不等於交易獲利。\n" + change.reason;
+    const title = `改比 ${change.comparisonDate} 結帳淨額（含台幣現金）：${money(change.current)} − ${money(change.basis)}。`
+      + (kind === "stock" && change.current !== getPieChartTotals().stock ? "\n圓餅總額未計負值部位。" : "")
+      + (change.pct === null ? "\n基期不為正，無法計算百分比。" : "");
     return {text, title, className};
   }
   const text = change.available
     ? `DPnL ${dailyChangeMoney(change.amount)}${change.partial ? "（部分）" : " " + (change.pct === null ? "—" : signedPercent(change.pct, 2))}`
     : "DPnL —";
-  const scope = {stock:"台股＋台幣現金",cashStock:"台股＋台幣現金",category:"圓餅圖內全部資產與現金",crypto:"合約權益＋USDT",usStock:"美股持股，不含美元現金"}[kind] || "未知範圍";
-  const chartName = kind === "cashStock" ? "折線圖" : "圓餅圖";
-  const title = `${chartName}比較 ${change.date} 的相同分項基準；${scope}。` + (change.partial
-    ? "僅加總有基準的分項，不計整體百分比。已計入：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。\n" + change.reason
-    : change.available
-    ? "DPnL 為分項未截尾金額加總；%＝合計 DPnL／（目前圖內總額－合計 DPnL），不使用另一份每日結帳總額。分項：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。包含現金轉入轉出；不是單純資產總額變動。"
-    : change.reason);
+  const title = change.partial
+    ? "已計入：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。\n" + change.reason
+    : !change.available ? `${change.date}：${change.reason}`
+    : change.pct === null ? "基期不為正，無法計算百分比。" : "";
   return {text, title, className};
 }
 
@@ -4395,7 +4392,8 @@ function categoryDailyChangeContent(market, now = new Date()) {
   if (market === "cash") {
     const change = getCashDailyChange(now);
     const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}` : "DPnL —";
-    const title = `比較 ${change.date} 最後紀錄現金；${change.available ? "目前現金減前一日現金" : change.reason}。僅比較現金水位，含資金轉入轉出，不含台股市值；不等於交易獲利。`;
+    const title = !change.available ? `${change.date}：${change.reason}`
+      : change.pct === null ? "昨日現金為零，無法計算百分比。" : "";
     const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
     return {text, title, className:"category-daily-change daily-change " + tone};
   }
@@ -4403,10 +4401,10 @@ function categoryDailyChangeContent(market, now = new Date()) {
   const text = change.available
     ? `DPnL ${dailyChangeMoney(change.amount)} ${signedPercent(change.pct, 2)}${change.partial ? "（部分）" : ""}`
     : "DPnL —";
-  const detail = change.count ? `已比較 ${change.compared}/${change.count} 筆` : "目前無持倉可比較";
-  const title = `比較 ${previousPriceDate(dailyPriceDate(now))} 最後紀錄；${detail}。`
-    + (change.missing.length ? "\n未計入：\n" + change.missing.map(item => item.name + "：" + item.reason).join("\n") : "")
-    + "\n金額加總標的 DPnL，%以昨價部位金額加權，不直接平均。加密%不是保證金報酬率。不含現金／USDT、加減碼、匯率變動或已實現損益。";
+  const title = change.missing.length
+    ? `已比較 ${change.compared}/${change.count} 筆（${previousPriceDate(dailyPriceDate(now))}）。\n未計入：\n`
+      + change.missing.map(item => item.name + "：" + item.reason).join("\n")
+    : !change.available ? "目前無持倉可比較。" : "";
   const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
   return {text, title, className:"category-daily-change daily-change " + tone};
 }
@@ -4415,7 +4413,7 @@ function renderCategoryDailyChanges(now = new Date()) {
   for (const node of document.querySelectorAll("[data-category-daily]")) {
     const content = categoryDailyChangeContent(node.dataset.categoryDaily, now);
     node.textContent = content.text;
-    node.dataset.dailyDetail = content.title;
+    if (node.dataset.dailyDetail !== content.title) node.dataset.dailyDetail = content.title;
     node.className = content.className;
   }
 }
@@ -4471,21 +4469,30 @@ function setupCategoryDailyDetails() {
     cancelHide();
     if (!pinned) hideTimer = setTimeout(close, 180);
   }
-  const observer = new MutationObserver(records => {
-    if (active && records.some(record => record.target === active)) show(active);
-  });
-  for (const node of triggers) {
+  function syncTrigger(node) {
+    if (!node.dataset.dailyDetail) {
+      if (active === node) close();
+      for (const attr of ["tabindex", "role", "aria-expanded", "aria-controls"]) node.removeAttribute(attr);
+      return;
+    }
     node.tabIndex = 0;
     node.setAttribute("role", "button");
-    node.setAttribute("aria-expanded", "false");
+    node.setAttribute("aria-expanded", String(active === node));
     node.setAttribute("aria-controls", popup.id);
+    if (active === node) show(node);
+  }
+  const observer = new MutationObserver(records => {
+    for (const record of records) syncTrigger(record.target);
+  });
+  for (const node of triggers) {
+    syncTrigger(node);
     node.addEventListener("pointerenter", event => {
       if (event.pointerType !== "touch") show(node);
     });
-    node.addEventListener("pointerleave", queueHide);
+    node.addEventListener("pointerleave", () => { if (active === node) queueHide(); });
     node.addEventListener("click", () => toggle(node));
     node.addEventListener("keydown", event => {
-      if (event.key !== "Enter" && event.key !== " ") return;
+      if (!node.dataset.dailyDetail || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
       toggle(node);
     });
@@ -4509,9 +4516,7 @@ function dailyChangeMoney(value) {
 
 function dailyChangeContent(market, item, now = new Date()) {
   const change = getDailyChange(market, item, now);
-  const title = `比較 ${change.date} 最後紀錄；` + (change.available
-    ? market === "fund" ? "總額變動（成本不變）" : "金額為目前持倉數量的台幣價格損益，不含加減碼、已實現損益與匯率變動；%為價格變動，空單反向，不是槓桿報酬率"
-    : change.reason);
+  const title = change.available ? "" : `${change.date}：${change.reason}`;
   const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${signedPercent(change.pct, 2)}` : "DPnL —";
   return {title, text, className:"daily-change " + (change.available ? change.amount > 0 ? "gain" : change.amount < 0 ? "loss" : "daily-neutral" : "daily-neutral")};
 }

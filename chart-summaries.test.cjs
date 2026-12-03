@@ -14,7 +14,7 @@ assert.equal(pies.usStock,7680,'US pie excludes USD cash and negative slices');
 assert.equal(pies.crypto,1120,'contract equity plus idle USDT once');
 assert.equal(pies.category,[totals.cash,totals.stockTotal,totals.usStockTotal,totals.fundTotal,totals.cryptoTotal].filter(v=>v>0).reduce((s,v)=>s+v,0));
 assert.equal(scope.categoryDailyChangeContent('cash').text,'DPnL —');
-assert.match(scope.categoryDailyChangeContent('cash').title,/轉入轉出/);
+assert.match(scope.categoryDailyChangeContent('cash').title,/無前一日最後紀錄現金/);
 assert.match(scope.categoryDailyChangeContent('cash').className,/daily-neutral/);
 scope.renderSummary();
 for(const n of pieNodes) assert.equal(n.textContent,'目前總值 '+scope.money(pies[n.dataset.pieTotal]));
