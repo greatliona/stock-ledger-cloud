@@ -39,10 +39,13 @@ def ledger_component():
 
 
 def preload_login_background(theme_storage_key="stock-ledger-theme"):
-    if path := background_asset_path():
-        return ledger_component()(preloadBackground=path, themeStorageKey=theme_storage_key,
-                                  height=0, key="ledger-background-preload", default=False) is True
-    return True
+    key = "ledger-background-preload"
+    probe = st.session_state.get(key)
+    nonce = probe.get("loginProbe") if isinstance(probe, dict) else None
+    # Echo only a strictly formatted liveness nonce, never login credentials.
+    ack = nonce if isinstance(nonce, str) and re.fullmatch(r"[0-9a-f]{32}", nonce) else None
+    ledger_component()(preloadBackground=background_asset_path(), themeStorageKey=theme_storage_key,
+                       loginProbeAck=ack, height=0, key=key, default=None)
 
 
 def build_page() -> str:
@@ -220,9 +223,9 @@ def render_ledger():
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.5.100":
+    if st.session_state.get("ledger_page_version") != "L1.5.101":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.5.100"
+        st.session_state["ledger_page_version"] = "L1.5.101"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>

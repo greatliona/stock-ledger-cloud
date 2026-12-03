@@ -27,6 +27,7 @@ function createHost() {
       contentWindow:{getComputedStyle:(_,pseudo)=>pseudo?{backgroundImage:`url("${url}")`}
         :{getPropertyValue:()=>''}}};
     const scope = vm.createContext({
+      createLedgerLoginRecovery:()=>({acknowledge(){},dispose(){}}),
       URL,parent,document:{getElementById:()=>frame},
       window:{location:{href,origin},frameElement:{ownerDocument:host,closest:()=>true},
         localStorage:{getItem:()=>savedTheme},addEventListener:(event,fn)=>handlers[event]=fn},
@@ -57,11 +58,11 @@ function createHost() {
   assert.equal(login.frame.hidden,true);
   assert.equal(login.frame.srcdoc,undefined,'never mount ledger HTML while locked');
   assert.equal(login.messages.at(-1).height,0);
-  assert.equal(login.ready(),0,'keep input disabled while redfish is decoding');
+  assert.equal(login.ready(),0,'decorative loading must not send a widget value');
   fixture.resolve();
   await flush();
   assert.equal(image.dataset.ready,'');
-  assert.equal(login.ready(),1);
+  assert.equal(login.ready(),0,'image decode does not trigger a rerun');
   login.handlers.pagehide();
   assert.equal(fixture.host.documentElement.dataset.stockLedgerTheme,'redfish',
     'removing the password component must not reset the background');
@@ -73,22 +74,22 @@ function createHost() {
   failedLogin.render(target);
   failed.reject(Error('missing'));
   await flush();
-  assert.equal(failedLogin.ready(),1);
+  assert.equal(failedLogin.ready(),0);
   const stalled = createHost();
   const stalledLogin = stalled.bridge('redfish');
   stalledLogin.render(target);
   stalled.timer.get(1)();
   await flush();
-  assert.equal(stalledLogin.ready(),1);
+  assert.equal(stalledLogin.ready(),0);
   const dark = createHost();
   const darkLogin = dark.bridge('dark');
   darkLogin.render(target);
   await flush();
-  assert.equal(darkLogin.ready(),1,'non-redfish themes do not wait for the image');
+  assert.equal(darkLogin.ready(),0);
   const external = createHost();
   const externalLogin = external.bridge('redfish');
   externalLogin.render('https://other.example/not-our-image.webp');
   await flush();
   assert.equal(external.imageCount(),0);
-  console.log('PASS: login holds for decode, transfers the same attached image, and allows login if missing or stalled');
+  console.log('PASS: login wallpaper transfers the same attached image; loading, failures and stalls do not cause reruns');
 })().catch(error=>{console.error(error);process.exitCode=1;});

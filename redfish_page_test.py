@@ -24,7 +24,7 @@ def register_assets(name, path):
     registrations.append((name, path))
     return FakeComponent(name)
 scope = dict(ROOT=ROOT, json=json, re=re,
-             st=SimpleNamespace(secrets={},
+             st=SimpleNamespace(secrets={}, session_state={},
                  components=SimpleNamespace(v1=SimpleNamespace(declare_component=register_assets))))
 exec(compile(functions, "streamlit_app.py", "exec"), scope)
 # No optional image is read during page construction, even if it is unreadable.
@@ -39,8 +39,14 @@ assert 'background-color: var(--bg)' in page
 scope["preload_login_background"]()
 assert invocations == [("streamlit_app.ledger_quote_bridge", {
     "preloadBackground": relative_url, "themeStorageKey": "stock-ledger-theme",
-    "height": 0, "key": "ledger-background-preload", "default": False,
+    "loginProbeAck": None, "height": 0, "key": "ledger-background-preload", "default": None,
 })], "password screen must not send ledger HTML, quote data, config or password"
+scope["st"].session_state["ledger-background-preload"] = {"loginProbe": "a" * 32}
+scope["preload_login_background"]()
+assert invocations[-1][1]["loginProbeAck"] == "a" * 32
+scope["st"].session_state["ledger-background-preload"] = {"loginProbe": "not a valid nonce"}
+scope["preload_login_background"]()
+assert invocations[-1][1]["loginProbeAck"] is None
 # Test both server-configured paths and proxy prefixes unknown to the server.
 for prefix in ("", "/ledger", "/~/+", "/nested/~/+"):
     bridge_url = f"https://ledger.example{prefix}/component/streamlit_app.ledger_quote_bridge/index.html?streamlitUrl=x"
@@ -50,5 +56,5 @@ with patch.object(Path, "is_file", lambda path: path.name == "background.png"):
 with patch.object(Path, "is_file", return_value=False):
     assert "background-image: none" in scope['build_page']()
     scope["preload_login_background"]()
-    assert len(invocations) == 1
-print(page if '--html' in sys.argv else 'PASS: preload URL matches ledger and preserves proxy prefix; PNG and missing-image fallbacks')
+    assert invocations[-1][1]["preloadBackground"] == "", "keep login recovery active without wallpaper"
+print(page if '--html' in sys.argv else 'PASS: preload URL, proxy prefix, PNG and missing-image fallbacks, and validated login probe')

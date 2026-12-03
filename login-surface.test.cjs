@@ -20,6 +20,7 @@ assert.match(python,/\[data-stale="true"\] \.st-key-ledger-login,[^}]*visibility
 assert.match(python,/\.st-key-ledger-login \{\s+visibility: hidden !important; opacity: 0 !important;/);
 assert.match(python,/\.st-key-ledger-login:has\(\[data-stale="true"\]\)/);
 assert.match(python,/key="ledger_login_password", on_change=submit_password/);
-assert.match(python,/height=0, key="ledger-background-preload"/);
+assert.match(python,/key = "ledger-background-preload"/);
+assert.match(python,/loginProbeAck=ack, height=0, key=key/);
 assert.match(python,/height=0, key="ledger"/);
 console.log('PASS: new/native and old/BaseWeb wrappers, nested surfaces, direct pre-login CSS, no opaque shadows');

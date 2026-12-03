@@ -3,12 +3,13 @@
 html,body { margin:0; padding:0; background:transparent; } iframe { display:block; width:100%; height:0; border:0; background:transparent; }
 </style></head><body>
 <iframe id="ledger" title="股票帳本"></iframe>
+<script src="login-recovery.js?v=1"></script>
 <script>
 const frame = document.getElementById("ledger");
 let mounted = false, reply = null, loaded = false;
 let activeRequestId = null;
 let resizeObserver, pendingResize = 0, lastHeight = 0;
-let themeObserver, activeHost, activeHostTheme, loginReady;
+let themeObserver, activeHost, activeHostTheme, loginReady, loginRecovery;
 const themeColors = {
   dark: ["#141a20", "#e8edf0"], light: ["#f6f7f4", "#17211c"], redfish: ["#f4eddd", "#30261f"],
 };
@@ -151,7 +152,8 @@ function observeTheme() {
   });
   syncHostTheme();
 }
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", event => {
+  if (!event?.persisted) loginRecovery?.dispose();
   themeObserver?.disconnect();
   clearHostTheme();
 });
@@ -179,7 +181,7 @@ async function prepareLogin(path, themeStorageKey) {
     try { savedTheme = window.localStorage.getItem(themeStorageKey); } catch (_) {}
     const theme = includesTheme(savedTheme) ? savedTheme : "dark";
     applyHostTheme(host, theme, ...themeColors[theme]);
-    const image = preloadBackground(host, path);
+    const image = path && preloadBackground(host, path);
     if (image && theme === "redfish") {
       // Fail open on a broken or stalled public asset, never lock out login.
       let timer;
@@ -246,8 +248,11 @@ window.addEventListener("message", event => {
   if (event.source === parent && event.data?.type === "streamlit:render") {
     const args = event.data.args;
     if (typeof args.preloadBackground === "string") {
-      if (!loginReady) loginReady = prepareLogin(args.preloadBackground, args.themeStorageKey)
-        .then(() => send("streamlit:setComponentValue", {value:true, dataType:"json"}));
+      if (!loginReady) loginReady = prepareLogin(args.preloadBackground, args.themeStorageKey);
+      const host = getHost();
+      if (host && !loginRecovery) loginRecovery = createLedgerLoginRecovery(host, nonce =>
+        send("streamlit:setComponentValue", {value:{loginProbe:nonce}, dataType:"json"}));
+      loginRecovery?.acknowledge(args.loginProbeAck);
       frame.hidden = true;
       send("streamlit:setFrameHeight", {height:0});
       return;
