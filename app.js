@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.101", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.102", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -4298,6 +4298,26 @@ function getCurrencyCashDailyChange(currency, now = new Date()) {
     basis:previous[field] * state.usdTwdRate};
 }
 
+function getCashStockSettlementChange(date, current, reason) {
+  if (!Number.isFinite(current) || !Number.isFinite(state.cash) || state.cash < 0) {
+    return {available:false, date, reason:"目前折線圖總額或台幣現金無效"};
+  }
+  let previous;
+  for (const item of state.history || []) {
+    if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date > date ||
+        (previous && item.date <= previous.date) || !hasRecordedCash(item) ||
+        !Number.isFinite(item.cash) || item.cash < 0 || !Number.isFinite(item.stockTotal) ||
+        !Number.isFinite(item.cash + item.stockTotal)) continue;
+    previous = item;
+  }
+  if (!previous) return {available:false, date, reason:reason + "。也沒有可比較的現金＋台股總額紀錄。"};
+  const basis = getAssetChartValue(previous, "cashStock");
+  const amount = current - basis;
+  if (!Number.isFinite(amount)) return {available:false, date, reason:"折線圖總額差異無效"};
+  const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
+  return {available:true, date, comparisonDate:previous.date, current, amount, basis, pct, reason, settlement:true};
+}
+
 function getPieDailyChange(kind, now = new Date()) {
   const date = previousPriceDate(dailyPriceDate(now));
   const positionPart = (market, label) => {
@@ -4321,6 +4341,10 @@ function getPieDailyChange(kind, now = new Date()) {
   const reason = missing.length ? "缺少完整分項比較基準：" + missing.map(part =>
     part.label + "（" + (part.reason || part.missing?.map(item => item.name + "：" + item.reason).join("；") || "部分標的缺少昨價") + "）").join("；") : "";
   const partial = missing.length > 0;
+  // A newly opened or replaced position can lack an individual prior price.
+  // Use both sides of the same saved chart point; never mix dates or treat
+  // unrecorded cash as zero to manufacture a total.
+  if (partial && kind === "cashStock") return getCashStockSettlementChange(date, getPortfolioTotals().cashStockTotal, reason);
   if (partial && (kind !== "category" || !compared.length)) return {available:false, date, parts, reason};
   const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal : getPieChartTotals()[kind];
   if (!Number.isFinite(current) || current < 0) return {available:false, date, parts, reason:"目前圓餅總額無效"};
@@ -4336,6 +4360,17 @@ function getPieDailyChange(kind, now = new Date()) {
 
 function pieDailyChangeContent(kind, now = new Date()) {
   const change = getPieDailyChange(kind, now);
+  const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
+  const className = "category-daily-change daily-change " + tone;
+  if (change.settlement) {
+    const previousDay = change.comparisonDate === change.date;
+    const pct = change.pct === null ? "—" : signedPercent(change.pct, 2);
+    const text = previousDay ? `DPnL ${dailyChangeMoney(change.amount)} ${pct}（總額）`
+      : `總額變動 ${dailyChangeMoney(change.amount)} ${pct}（較 ${change.comparisonDate}）`;
+    const title = `目前現金＋台股總額 ${money(change.current)} − ${change.comparisonDate} 紀錄總額 ${money(change.basis)}。`
+      + "不要求持股相同；包含買賣後的現金變動與資金轉入轉出，不等於交易獲利。\n" + change.reason;
+    return {text, title, className};
+  }
   const text = change.available
     ? `DPnL ${dailyChangeMoney(change.amount)}${change.partial ? "（部分）" : " " + (change.pct === null ? "—" : signedPercent(change.pct, 2))}`
     : "DPnL —";
@@ -4346,8 +4381,7 @@ function pieDailyChangeContent(kind, now = new Date()) {
     : change.available
     ? "DPnL 為分項未截尾金額加總；%＝合計 DPnL／（目前圖內總額－合計 DPnL），不使用另一份每日結帳總額。分項：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。包含現金轉入轉出；不是單純資產總額變動。"
     : change.reason);
-  const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
-  return {text, title, className:"category-daily-change daily-change " + tone};
+  return {text, title, className};
 }
 
 function categoryDailyChangeContent(market, now = new Date()) {

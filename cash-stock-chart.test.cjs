@@ -18,6 +18,40 @@ assert.equal(scope.getAssetChartValue({date:'2026-06-01',stockTotal:900000,cash:
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$70.0K -6.31%');
 assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/折線圖比較/);
 scope.renderSummary();assert.equal(totalNode.textContent,'目前總值 $1,040,000');assert.deepEqual(names.map(n=>n.textContent),['$120,000','$920,000']);
+// An old holding was sold and a new one bought. It has no prior price,
+// but the saved cash and stock totals still cover the same asset scope.
+const baseline = state.history[0];
+const oldHoldings = state.holdings;
+baseline.stockTotal = 900000;
+state.holdings = [{id:'replacement',symbol:'NEW',shares:1000,avgCost:900,currentPrice:920}];
+let change = scope.getPieDailyChange('cashStock',now);
+assert.equal(change.basis,1080000,'use same-date cash + TW settlement, not unrelated assets');
+assert.equal(change.amount,-40000,'compare all holdings even after buys and sells');
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$40.0K -3.7%（總額）');
+assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/2026-11-30 紀錄總額 \$1,080,000/);
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL —','stock pie behavior is unchanged');
+state.cash = 160000;
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$0.0K +0%（總額）','moving cash to a new position alone is not a loss');
+state.cash = 120000;
+const savedHistory = state.history;
+state.history = [
+  {date:'2026-11-28',cash:0,cashRecorded:true,stockTotal:1000000},
+  {date:'2026-11-30',cash:0,cashRecorded:false,stockTotal:2000000},
+  {date:'2026-12-01',cash:320000,cashRecorded:true,stockTotal:920000},
+  {date:'2026-11-29',cash:50000,cashRecorded:true},
+  {date:'2026-11-25',cash:200000,cashRecorded:true,stockTotal:800000},
+];
+change = scope.getPieDailyChange('cashStock',now);
+assert.equal(change.comparisonDate,'2026-11-28','take the latest complete past point, regardless of ordering');
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'總額變動 +$40.0K +4%（較 2026-11-28）');
+state.history = state.history.filter(item => !['2026-11-28','2026-11-25'].includes(item.date));
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL —','no full history means no fabricated zero baseline');
+state.history.push({date:'2026-11-30',cash:0,cashRecorded:true,stockTotal:0});
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$1040.0K —（總額）','zero baseline supports an amount but not a nonzero percentage');
+state.history = savedHistory;
+state.holdings = oldHoldings;
+baseline.stockTotal = 123456;
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$70.0K -6.31%','complete data retains original per-position calculation');
 const history=[{date:'2026-11-29',stockTotal:900000,cash:200000,cashRecorded:true,fundTotal:9000000},{date:'2026-11-30',stockTotal:1000000,cash:0,cashRecorded:true,cryptoTotal:8000000}];
 scope.getChartHistoryWithLivePoint=()=>history;
 const calls={fills:[],bands:[],lines:[],rects:[],labels:[]};
@@ -47,4 +81,4 @@ history.pop();calls.rects=[];
 scope.drawAssetChart(canvas,'cashStock');
 assert.equal(calls.rects[0].color,colors.stockFill);assert.equal(calls.rects[1].color,colors.cashFill);
 assert.ok(calls.rects[0].h>0 && calls.rects[1].h>0,'one point renders both area bands as a column');
-console.log('PASS: seventh line chart, stacked geometry, only cash/TW, red/orange legend, separate amounts, zero/missing cash, combined DPnL and one-point layout');
+console.log('PASS: stacked cash/TW chart, unchanged complete DPnL, total-change fallback after trades, older dated baseline and no fabricated history');
