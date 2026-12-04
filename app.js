@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.104", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.105", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -1162,6 +1162,10 @@ function renderSummary() {
   const pieTotals = getPieChartTotals(totals);
   document.querySelectorAll("[data-pie-total]").forEach((node) => {
     node.textContent = `目前總值 ${money(pieTotals[node.dataset.pieTotal])}`;
+  });
+  document.querySelectorAll("[data-us-cash-deduction]").forEach((node) => {
+    node.hidden = totals.usCashTwd >= 0;
+    node.textContent = node.hidden ? "" : `美元現金扣減 ${money(totals.usCashTwd)}`;
   });
   renderCategoryDailyChanges();
   els.totalValue.textContent = money(totals.value);
@@ -2489,9 +2493,14 @@ function drawCharts() {
   drawUsStockPieChart();
 }
 
+function getUsStockPieHoldingTotal() {
+  return state.usHoldings.reduce((sum, item) =>
+    sum + Math.max(0, toNumber(stockBookValue(item) * (state.usdTwdRate || 0))), 0);
+}
+
 function getPieChartTotals(totals = getPortfolioTotals()) {
-  // Match each pie's existing positive-value slices, including its own cash
-  // rules. In particular, the US holdings pie does not contain USD cash.
+  // The US pie still shows holdings-only slices; deduct USD debt from its
+  // headline total without introducing a negative slice or including cash assets.
   const positive = value => Math.max(0, toNumber(value));
   return {
     stock: state.holdings.reduce((sum, item) => sum + positive(stockBookValue(item)), 0) + positive(state.cash),
@@ -2499,7 +2508,7 @@ function getPieChartTotals(totals = getPortfolioTotals()) {
       .reduce((sum, value) => sum + positive(value), 0),
     crypto: state.cryptoContracts.reduce((sum, item) => sum + positive(calculateCryptoPosition(item).currentValueTwd), 0)
       + positive(toNumber(state.cryptoCashUsdt) * (state.usdTwdRate || 0)),
-    usStock: state.usHoldings.reduce((sum, item) => sum + positive(stockBookValue(item) * (state.usdTwdRate || 0)), 0),
+    usStock: getUsStockPieHoldingTotal() + Math.min(0, totals.usCashTwd),
   };
 }
 
@@ -2527,7 +2536,7 @@ function drawAssetChart(canvas, mode = "combined") {
     : { top: 54, right: 76, bottom: 50, left: 76 };
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
-  const history = getChartHistoryWithLivePoint();
+  const history = getChartHistoryWithLivePoint(mode);
 
   if (history.length === 0) {
     updateAssetChartHoverData(canvas, mode, [], null);
@@ -2539,10 +2548,12 @@ function drawAssetChart(canvas, mode = "combined") {
   }
 
   const values = history.map((item) => getAssetChartValue(item, mode));
-  const min = 0;
   const gridStep = getAssetChartGridStep(mode);
-  const max = getAssetChartMax(values, mode, gridStep);
-  const range = max - min || Math.max(max, 1);
+  const min = mode === "usStock" ? Math.min(0, Math.floor(Math.min(...values) / gridStep) * gridStep) : 0;
+  const max = min < 0 ? Math.max(0, Math.ceil(Math.max(...values) / gridStep) * gridStep)
+    : getAssetChartMax(values, mode, gridStep);
+  const range = max - min || gridStep;
+  const zeroY = padding.top + chartHeight + min / range * chartHeight;
 
   const points = history.map((item, index) => {
     const x = padding.left + (history.length === 1 ? chartWidth / 2 : (index / (history.length - 1)) * chartWidth);
@@ -2582,10 +2593,10 @@ function drawAssetChart(canvas, mode = "combined") {
       fillStackedBand(context, points, "valueY", "stockOnlyY", assetChartColors.cashFill);
     }
   } else {
-    fillStackedArea(context, points, padding.top + chartHeight, "valueY", getSingleAssetChartColor(mode, "fill"));
+    fillStackedArea(context, points, zeroY, "valueY", getSingleAssetChartColor(mode, "fill"));
   }
 
-  drawGrid(context, padding, chartWidth, chartHeight, max, gridStep, !compactChart);
+  drawGrid(context, padding, chartWidth, chartHeight, max, gridStep, !compactChart, min);
 
   if (mode === "combined") {
     drawAssetLine(context, points, "fundY", assetChartColors.fundLine, 4.5);
@@ -2698,12 +2709,16 @@ function getAssetChartTooltipRows(point, mode) {
     ];
   }
 
+  if (mode === "usStock") {
+    const rows = [{label:"美國股市", value:point.value}];
+    if (point.item.usCashTwd < 0) rows.push({label:"美元現金扣減", value:point.item.usCashTwd});
+    return rows;
+  }
   const singleRows = {
     cash: { label: "現金", color: assetChartColors.cashLine },
     stock: { label: "台灣股市", color: assetChartColors.stockLine },
     crypto: { label: "加密", color: assetChartColors.cryptoLine },
     fund: { label: "基金", color: assetChartColors.fundLine },
-    usStock: { label: "美國股市", color: assetChartColors.usStockLine },
   };
   const row = singleRows[mode] || singleRows.stock;
   return [{ ...row, value: point.value }];
@@ -2714,7 +2729,7 @@ function showAssetChartTooltip(canvas, point, pointerX, pointerY) {
   if (!interaction) return;
 
   const rows = getAssetChartTooltipRows(point, interaction.mode)
-    .filter((row) => interaction.mode === "cashStock" || toNumber(row.value) !== 0);
+    .filter((row) => interaction.mode === "cashStock" || interaction.mode === "usStock" || toNumber(row.value) !== 0);
   if (!rows.length) {
     hideAssetChartTooltip(canvas);
     return;
@@ -2747,10 +2762,10 @@ function hideAssetChartTooltip(canvas) {
   tooltip.setAttribute("aria-hidden", "true");
 }
 
-function getChartHistoryWithLivePoint() {
+function getChartHistoryWithLivePoint(mode) {
   const history = state.history.map((item) => ({ ...item }));
   const totals = getPortfolioTotals();
-  if (!totals.value) return history;
+  if (!totals.value && !(mode === "usStock" && (totals.usStockMarketValue || totals.usCashTwd))) return history;
 
   const date = todayISO();
   const livePoint = {
@@ -2758,6 +2773,7 @@ function getChartHistoryWithLivePoint() {
     total: totals.value,
     stockTotal: totals.stockTotal,
     usStockTotal: totals.usStockTotal,
+    usCashTwd: totals.usCashTwd,
     fundTotal: totals.fundTotal,
     cryptoTotal: totals.cryptoTotal,
     cash: totals.cash,
@@ -2780,7 +2796,7 @@ function getAssetChartValue(item, mode) {
   const cash = getRecordedCash(item);
   if (mode === "stock") return stockTotal;
   if (mode === "cashStock") return stockTotal + cash;
-  if (mode === "usStock") return usStockTotal;
+  if (mode === "usStock") return usStockTotal; // Already includes signed USD cash; do not deduct twice.
   if (mode === "fund") return fundTotal;
   if (mode === "cash") return cash;
   if (mode === "crypto") return cryptoTotal;
@@ -3345,7 +3361,7 @@ function drawUsStockPieChart() {
   }
   if (compactPie) drawMobileOutsidePieLabels(context, outsideLabels, centerX, centerY, radius, chartHeight, width);
   else drawOutsidePieLabels(context, outsideLabels, centerX, radius, chartHeight);
-  drawPieGroupSummary(context, summaryRows, width, chartHeight, summaryHeight, compactPie, "美國股市小計");
+  drawPieGroupSummary(context, summaryRows, width, chartHeight, summaryHeight, compactPie, "美股持股小計");
 }
 
 function getHoldingGroupName(holding) {
@@ -4075,10 +4091,11 @@ function trimCanvasText(context, text, maxWidth) {
   return `${clipped}...`;
 }
 
-function drawGrid(context, padding, chartWidth, chartHeight, max, step = 500000, showRightAxis = false) {
+function drawGrid(context, padding, chartWidth, chartHeight, max, step = 500000, showRightAxis = false, min = 0) {
+  const toY = value => padding.top + chartHeight - ((value - min) / (max - min)) * chartHeight;
   context.lineWidth = 1;
-  for (let value = 0; value <= max; value += step) {
-    const y = padding.top + chartHeight - (value / max) * chartHeight;
+  for (let value = min; value <= max; value += step) {
+    const y = toY(value);
     context.strokeStyle = value === 0 ? canvasThemeColor("--chart-line") : canvasThemeColor("--chart-grid");
     context.beginPath();
     context.moveTo(padding.left, y);
@@ -4101,16 +4118,16 @@ function drawGrid(context, padding, chartWidth, chartHeight, max, step = 500000,
   context.font = "12px sans-serif";
   context.textAlign = "right";
   context.textBaseline = "middle";
-  for (let value = 0; value <= max; value += step) {
-    const y = padding.top + chartHeight - (value / max) * chartHeight;
+  for (let value = min; value <= max; value += step) {
+    const y = toY(value);
     const labelY = value === max ? y + 6 : y;
     context.fillText(formatMillionTick(value, step), padding.left - 12, labelY);
   }
 
   if (showRightAxis) {
     context.textAlign = "left";
-    for (let value = 0; value <= max; value += step) {
-      const y = padding.top + chartHeight - (value / max) * chartHeight;
+    for (let value = min; value <= max; value += step) {
+      const y = toY(value);
       const labelY = value === max ? y + 6 : y;
       context.fillText(formatMillionTick(value, step), padding.left + chartWidth + 12, labelY);
     }
@@ -4349,7 +4366,10 @@ function getPieDailyChange(kind, now = new Date()) {
     return getCashStockSettlementChange(date, getPortfolioTotals().cashStockTotal, reason);
   }
   if (partial && (kind !== "category" || !compared.length)) return {available:false, date, parts, reason};
-  const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal : getPieChartTotals()[kind];
+  // US DPnL remains holdings-only. A change to USD cash is not price P&L
+  // and does not affect its denominator.
+  const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal
+    : kind === "usStock" ? getUsStockPieHoldingTotal() : getPieChartTotals()[kind];
   if (!Number.isFinite(current) || current < 0) return {available:false, date, parts, reason:"目前圓餅總額無效"};
   // Reconcile exactly to the displayed components before formatting/truncation.
   // Never mix per-position last prices with an independent settlement total.
