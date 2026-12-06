@@ -39,7 +39,7 @@ assert.equal(scope.getPieDailyChange('usStock',now).amount,3200,'holdings-only U
 const categoryWithCash=scope.getPieDailyChange('category',now);
 assert.equal(categoryWithCash.amount,category.amount+(99999-500)*32,'USD cash counted once in the category pie only');
 state.cryptoCashUsdt=600;
-assert.equal(scope.getPieDailyChange('crypto',now).amount,3200,'USDT movement included exactly once');
+assert.equal(scope.getPieDailyChange('crypto',now).amount,3200,'subtract stored total, not standalone USD cash or quote returns');
 assert.equal(scope.categoryDailyChangeContent('pie-crypto',now).text,'DPnL +$3.2K +4%');
 assert.match(scope.categoryDailyChangeContent('pie-crypto',now).className,/gain/);
 state.cash+=10000;state.holdings[0].currentPrice-=10;

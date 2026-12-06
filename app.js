@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.106", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.107", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -847,6 +847,7 @@ els.settleBtn.addEventListener("click", () => {
     usCashTwd,
     fundTotal,
     cryptoTotal,
+    cryptoTotalRecorded: canValueCryptoTotal() && Number.isFinite(cryptoTotal) && cryptoTotal >= 0,
     cash,
     cashRecorded: true,
     stockCost,
@@ -1110,7 +1111,8 @@ els.historyList.addEventListener("click", (event) => {
     const stockCost = toNumber(card.querySelector("[data-history-field='stockCost']").value);
     const usStockCost = toNumber(card.querySelector("[data-history-field='usStockCost']").value);
     const fundCost = toNumber(card.querySelector("[data-history-field='fundCost']").value);
-    const cryptoTotal = toNumber(card.querySelector("[data-history-field='cryptoTotal']").value);
+    const cryptoTotalInput = card.querySelector("[data-history-field='cryptoTotal']").value;
+    const cryptoTotal = toNumber(cryptoTotalInput);
     const cryptoCost = toNumber(card.querySelector("[data-history-field='cryptoCost']").value);
     const cashInputValue = card.querySelector("[data-history-field='cash']").value;
     const cash = toNumber(cashInputValue);
@@ -1126,6 +1128,7 @@ els.historyList.addEventListener("click", (event) => {
     record.usStockCost = usStockCost;
     record.fundCost = fundCost;
     record.cryptoTotal = cryptoTotal;
+    record.cryptoTotalRecorded = hasRecordedCryptoTotal({cryptoTotal:cryptoTotalInput});
     record.cryptoCost = cryptoCost;
     record.total = stockTotal + usStockTotal + fundTotal + cryptoTotal + cash;
     record.cost = stockCost + usStockCost + fundCost + cryptoCost;
@@ -2429,7 +2432,7 @@ function renderHistory() {
         </label>
         <label>
           加密總和
-          <input data-history-field="cryptoTotal" type="number" min="0" step="1" value="${toNumber(item.cryptoTotal)}" />
+          <input data-history-field="cryptoTotal" type="number" min="0" step="1" value="${hasRecordedCryptoTotal(item) ? toNumber(item.cryptoTotal) : ""}" />
         </label>
         <label>
           加密成本
@@ -2794,7 +2797,8 @@ function hideAssetChartTooltip(canvas) {
 function getChartHistoryWithLivePoint(mode) {
   const history = state.history.map((item) => ({ ...item }));
   const totals = getPortfolioTotals();
-  if (!totals.value && !(mode === "usStock" && (totals.usStockMarketValue || totals.usCashTwd))) return history;
+  if (!totals.value && !(mode === "usStock" && (totals.usStockMarketValue || totals.usCashTwd))
+      && !(mode === "crypto" && history.some(hasRecordedCryptoTotal))) return history;
 
   const date = todayISO();
   const livePoint = {
@@ -4365,7 +4369,41 @@ function getCashStockSettlementChange(date, current, reason) {
   return {available:true, date, comparisonDate:previous.date, current, amount, basis, pct, reason, settlement:true};
 }
 
+function canValueCryptoTotal() {
+  return (!(state.cryptoContracts.length || state.cryptoCashUsdt > 0)
+    || (Number.isFinite(state.usdTwdRate) && state.usdTwdRate > 0));
+}
+
+function hasRecordedCryptoTotal(item) {
+  if (!item || item.cryptoTotalRecorded === false) return false;
+  const value = typeof item.cryptoTotal === "string" && item.cryptoTotal.trim()
+    ? Number(item.cryptoTotal) : item.cryptoTotal;
+  return Number.isFinite(value) && value >= 0;
+}
+
+function getCryptoTotalDailyChange(now = new Date()) {
+  const date = previousPriceDate(dailyPriceDate(now));
+  const current = getPortfolioTotals().cryptoTotal;
+  if (!canValueCryptoTotal() || !Number.isFinite(current) || current < 0) {
+    return {available:false, date, reason:"缺少有效匯率或目前加密總額無效"};
+  }
+  let previous;
+  for (const item of state.history || []) {
+    if (!hasRecordedCryptoTotal(item) || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date > date ||
+        (previous && item.date <= previous.date)) continue;
+    previous = item;
+  }
+  if (!previous) return {available:false, date, reason:"沒有可比較的加密結帳總額"};
+  // Settlement and live totals already include idle USDT and contract equity.
+  // Adding cash changes separately, or excluding closed positions, double counts.
+  const basis = Number(previous.cryptoTotal);
+  const amount = current - basis;
+  const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
+  return {available:true, date, comparisonDate:previous.date, current, amount, basis, pct};
+}
+
 function getPieDailyChange(kind, now = new Date()) {
+  if (kind === "crypto") return getCryptoTotalDailyChange(now);
   const date = previousPriceDate(dailyPriceDate(now));
   const positionPart = (market, label) => {
     const change = getCategoryDailyChange(market, now);
@@ -4375,7 +4413,6 @@ function getPieDailyChange(kind, now = new Date()) {
   const currencyPart = currency => ({...getCurrencyCashDailyChange(currency, now), label:currency + " 現金"});
   let parts;
   if (kind === "stock" || kind === "cashStock") parts = [positionPart("tw", "台股"), cashPart()];
-  else if (kind === "crypto") parts = [positionPart("crypto", "加密合約"), currencyPart("USDT")];
   else if (kind === "usStock") parts = [positionPart("us", "美股")];
   else if (kind === "category") parts = [positionPart("tw", "台股"), positionPart("us", "美股"),
     positionPart("fund", "基金"), positionPart("crypto", "加密合約"), cashPart(), currencyPart("USD"), currencyPart("USDT")];
@@ -4414,13 +4451,14 @@ function pieDailyChangeContent(kind, now = new Date()) {
   const change = getPieDailyChange(kind, now);
   const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
   const className = "category-daily-change daily-change " + tone;
-  if (change.settlement) {
+  if (change.settlement || (kind === "crypto" && change.available && change.comparisonDate !== change.date)) {
     const previousDay = change.comparisonDate === change.date;
     const pct = change.pct === null ? "—" : signedPercent(change.pct, 2);
     const label = kind === "stock" ? "結帳總額" : "總額";
     const text = previousDay ? `DPnL ${dailyChangeMoney(change.amount)} ${pct}（${label}）`
       : `總額變動 ${dailyChangeMoney(change.amount)} ${pct}（較 ${change.comparisonDate}）`;
-    const title = `改比 ${change.comparisonDate} 結帳淨額（含台幣現金）：${money(change.current)} − ${money(change.basis)}。`
+    const scope = kind === "crypto" ? "加密結帳總額（合約＋USDT）" : "結帳淨額（含台幣現金）";
+    const title = `改比 ${change.comparisonDate} ${scope}：${money(change.current)} − ${money(change.basis)}。`
       + (kind === "stock" && change.current !== getPieChartTotals().stock ? "\n圓餅總額未計負值部位。" : "")
       + (change.pct === null ? "\n基期不為正，無法計算百分比。" : "");
     return {text, title, className};
@@ -4438,6 +4476,7 @@ function pieDailyChangeContent(kind, now = new Date()) {
 function categoryDailyChangeContent(market, now = new Date()) {
   if (market.startsWith("pie-")) return pieDailyChangeContent(market.slice(4), now);
   if (market === "cashStock") return pieDailyChangeContent("cashStock", now);
+  if (market === "cryptoTotal") return pieDailyChangeContent("crypto", now);
   if (market === "cash") {
     const change = getCashDailyChange(now);
     const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}` : "DPnL —";
@@ -4976,6 +5015,7 @@ function migrateState(value) {
         usCashTwd,
         fundTotal,
         cryptoTotal,
+        cryptoTotalRecorded: hasRecordedCryptoTotal(item),
         cash,
         cashRecorded,
         stockCost,

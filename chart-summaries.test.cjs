@@ -25,7 +25,7 @@ for(const [id,key,market] of [['stockPieChart','stock','pie-stock'],['categoryPi
   assert.match(article,new RegExp('data-category-daily="'+market+'"'));
   assert.match(article,/h3 class="category-heading"/);
 }
-for(const [id,market] of [['assetChart','all'],['cashValueChart','cash'],['stockValueChart','tw'],['cryptoValueChart','crypto'],['fundValueChart','fund'],['usStockValueChart','us'],['cashStockValueChart','cashStock']]) {
+for(const [id,market] of [['assetChart','all'],['cashValueChart','cash'],['stockValueChart','tw'],['cryptoValueChart','cryptoTotal'],['fundValueChart','fund'],['usStockValueChart','us'],['cashStockValueChart','cashStock']]) {
   const article=html.slice(html.lastIndexOf('<article',html.indexOf('id="'+id+'"')),html.indexOf('</article>',html.indexOf('id="'+id+'"')));
   assert.match(article,/data-category-total=/);
   assert.match(article,new RegExp('data-category-daily="'+market+'"'));
