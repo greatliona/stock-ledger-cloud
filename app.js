@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.105", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.106", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -418,6 +418,7 @@ const els = {
   cryptoCloseDate: document.querySelector("#cryptoCloseDate"),
   cryptoClosePrice: document.querySelector("#cryptoClosePrice"),
   cryptoCloseFxRate: document.querySelector("#cryptoCloseFxRate"),
+  cryptoCloseCashflow: document.querySelector("#cryptoCloseCashflow"),
   cryptoCloseCost: document.querySelector("#cryptoCloseCost"),
   cryptoCloseProceeds: document.querySelector("#cryptoCloseProceeds"),
   cryptoClosePnl: document.querySelector("#cryptoClosePnl"),
@@ -1749,14 +1750,23 @@ function createTradeRecord(values) {
   };
 }
 
+function parseCryptoTradeCashflow(value) {
+  const text = String(value ?? "").normalize("NFKC").trim().replace(/^−/, "-");
+  if (!text) return 0;
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) ? Number(text) : NaN;
+}
+
 function createCryptoTradeRecord(values) {
   const quantity = Math.max(0, toNumber(values.shares ?? values.quantity));
   const avgCost = Math.max(0, toNumber(values.avgCost ?? values.entryPrice));
   const sellPrice = Math.max(0, toNumber(values.sellPrice));
   const marginUsdt = Math.max(0, toNumber(values.marginUsdt));
   const fxRate = Math.max(0, toNumber(values.fxRate));
-  const pnlNative = Math.max(-marginUsdt, quantity * (sellPrice - avgCost) * (values.side === "short" ? -1 : 1));
-  const proceedsNative = marginUsdt + pnlNative;
+  const tradingPnl = Math.max(-marginUsdt, quantity * (sellPrice - avgCost) * (values.side === "short" ? -1 : 1));
+  const cashflowUsdt = toNumber(values.cashflowUsdt);
+  // The margin floor applies to the position, not a separate fee or funding flow.
+  const pnlNative = tradingPnl + cashflowUsdt;
+  const proceedsNative = marginUsdt + tradingPnl;
   const costTwd = marginUsdt * fxRate;
   const pnlTwd = pnlNative * fxRate;
   return {
@@ -1764,7 +1774,7 @@ function createCryptoTradeRecord(values) {
     name: "", side: values.side === "short" ? "short" : "long",
     buyDate: parseDateInput(values.buyDate) || LEGACY_PURCHASE_DATE,
     sellDate: parseDateInput(values.sellDate) || todayISO(),
-    shares: quantity, avgCost, sellPrice, marginUsdt,
+    shares: quantity, avgCost, sellPrice, marginUsdt, cashflowUsdt, cashflowTwd:cashflowUsdt * fxRate,
     leverage: Math.max(1, toNumber(values.leverage)), fxRate, currency: "USDT",
     costNative: marginUsdt, proceedsNative, pnlNative,
     costTwd, proceedsTwd: proceedsNative * fxRate, pnlTwd,
@@ -1782,6 +1792,7 @@ function validateCryptoCloseValues(values) {
   if (values.avgCost < 0 || !Number.isFinite(values.avgCost)) return "請填寫有效的開倉價。";
   if (values.sellPrice < 0 || !Number.isFinite(values.sellPrice)) return "請填寫有效的平倉價。";
   if (!(values.fxRate > 0)) return "請填寫有效的台幣匯率。";
+  if (values.cashflowUsdt !== undefined && !Number.isFinite(values.cashflowUsdt)) return "手續費／資金流水請填正負數字，或留空。";
   return "";
 }
 
@@ -1792,6 +1803,7 @@ function openCryptoCloseDialog(contract) {
   els.cryptoCloseDate.value = tradeDate(todayISO());
   els.cryptoClosePrice.value = contract.currentPrice;
   els.cryptoCloseFxRate.value = state.usdTwdRate || "";
+  els.cryptoCloseCashflow.value = "";
   els.cryptoCloseError.textContent = "";
   renderCryptoClosePreview();
   showTradeDialog(els.cryptoCloseDialog);
@@ -1810,6 +1822,7 @@ function readCryptoCloseValues(contract) {
     buyDate: parseDateInput(els.cryptoCloseOpenDate.value), sellDate: parseDateInput(els.cryptoCloseDate.value),
     sellPrice: els.cryptoClosePrice.value === "" ? NaN : Number(els.cryptoClosePrice.value),
     fxRate: els.cryptoCloseFxRate.value === "" ? NaN : Number(els.cryptoCloseFxRate.value),
+    cashflowUsdt: parseCryptoTradeCashflow(els.cryptoCloseCashflow.value),
   };
 }
 
@@ -1820,10 +1833,11 @@ function renderCryptoClosePreview() {
   const trade = createCryptoTradeRecord(values);
   els.cryptoCloseCost.textContent = money(trade.costTwd);
   els.cryptoCloseProceeds.textContent = money(trade.proceedsTwd);
-  els.cryptoClosePnl.textContent = signedMoney(trade.pnlTwd);
-  els.cryptoClosePnlPct.textContent = signedPercent(trade.pnlPct);
-  els.cryptoClosePnl.className = trade.pnlTwd >= 0 ? "gain" : "loss";
-  els.cryptoClosePnlPct.className = trade.pnlTwd >= 0 ? "gain" : "loss";
+  const validCashflow = Number.isFinite(values.cashflowUsdt);
+  els.cryptoClosePnl.textContent = validCashflow ? signedMoney(trade.pnlTwd) : "—";
+  els.cryptoClosePnlPct.textContent = validCashflow ? signedPercent(trade.pnlPct) : "—";
+  els.cryptoClosePnl.className = validCashflow ? (trade.pnlTwd >= 0 ? "gain" : "loss") : "";
+  els.cryptoClosePnlPct.className = els.cryptoClosePnl.className;
 }
 
 function removePendingCryptoContract() {
@@ -1850,6 +1864,7 @@ function renderTradeHistory() {
     (marketFilter === "all" || trade.market === marketFilter)
     && (!monthFilter || trade.sellDate.startsWith(monthFilter))
   );
+  els.tradeHistoryList.parentElement?.classList.toggle("has-crypto-trades", visibleTrades.some(trade => trade.market === "crypto"));
   els.tradeFilterStats.textContent = formatTradeFilterStats(visibleTrades);
   els.tradeFilterStats.innerHTML = formatTradeFilterStatsMarkup(visibleTrades);
 
@@ -1933,6 +1948,7 @@ function aggregateTradeRecords(trades) {
       buyDateEnd: items.map((item) => item.buyDate).sort().at(-1),
       holdingDaysValue: shares ? items.reduce((total, item) => total + holdingDays(item) * item.shares, 0) / shares : 0,
       shares,
+      ...(first.market === "crypto" ? {cashflowUsdt:sum("cashflowUsdt"), cashflowTwd:sum("cashflowTwd")} : {}),
       avgCost: shares ? items.reduce((total, item) => total + item.avgCost * item.shares, 0) / shares : 0,
       sellPrice: shares ? items.reduce((total, item) => total + item.sellPrice * item.shares, 0) / shares : 0,
       fxRate: costNative ? costTwd / costNative : first.fxRate,
@@ -2024,6 +2040,7 @@ function renderTradeRecord(trade) {
     <span class="trade-record-field"><small>賣出價</small>${sellPrice}</span>
     <span class="trade-record-field"><small>總成本</small>${money(trade.costTwd)}${costNative}</span>
     <span class="trade-record-field"><small>賣出金額</small>${money(trade.proceedsTwd)}${proceedsNative}</span>
+    ${trade.market === "crypto" ? `<span class="trade-record-field trade-record-cashflow"><small>交易手續費／資金流水</small>${signedMoney(toNumber(trade.cashflowTwd))}<span class="trade-record-native">${signedNumber(toNumber(trade.cashflowUsdt), 6)} USDT</span></span>` : `<span class="trade-record-cashflow-placeholder" aria-hidden="true"></span>`}
     <span class="trade-record-field ${trade.pnlTwd >= 0 ? "gain" : "loss"}"><small>獲利</small>${signedMoney(trade.pnlTwd)}${pnlNative}</span>
     <span class="trade-record-field ${trade.pnlTwd >= 0 ? "gain" : "loss"}"><small>獲利%</small>${signedPercent(trade.pnlPct)}</span>
     <span class="trade-record-actions">
@@ -2046,6 +2063,7 @@ function renderTradeEditForm(trade) {
       <label>開倉價<input data-trade-field="avgCost" type="number" min="0" step="any" value="${trade.avgCost}" required /></label>
       <label>平倉價<input data-trade-field="sellPrice" type="number" min="0" step="any" value="${trade.sellPrice}" required /></label>
       <label>台幣匯率<input data-trade-field="fxRate" type="number" min="0.001" step="any" value="${trade.fxRate}" required /></label>
+      <label class="crypto-cashflow-field">交易手續費／資金流水（USDT）<input data-trade-field="cashflowUsdt" type="text" placeholder="例：-3.5 或 +2" value="${trade.cashflowUsdt ? escapeHTML(String(trade.cashflowUsdt)) : ""}" /></label>
       <p class="trade-dialog-error" data-trade-edit-error></p>
       <div class="trade-edit-actions"><button class="primary-btn" data-trade-action="save" data-trade-id="${escapeHTML(trade.id)}" type="button">儲存</button><button class="secondary-btn" data-trade-action="cancel" data-trade-id="${escapeHTML(trade.id)}" type="button">取消</button></div>
     </form>`;
@@ -2078,7 +2096,8 @@ function readTradeEditForm(form, trade) {
       buyDate: parseDateInput(field("buyDate")), sellDate: parseDateInput(field("sellDate")),
       shares: numericField("shares"), marginUsdt: numericField("marginUsdt"),
       avgCost: numericField("avgCost"), sellPrice: numericField("sellPrice"),
-      fxRate: numericField("fxRate"), leverage: trade.leverage, recordedAt: trade.recordedAt,
+      fxRate: numericField("fxRate"), cashflowUsdt: parseCryptoTradeCashflow(field("cashflowUsdt")),
+      leverage: trade.leverage, recordedAt: trade.recordedAt,
     };
     const error = validateCryptoCloseValues(values);
     form.querySelector("[data-trade-edit-error]").textContent = error;
@@ -2198,7 +2217,10 @@ function exportTradeHistoryExcel() {
   setStatus("正在產生交易紀錄 Excel...");
   showTradeExportFeedback("正在產生...");
   try {
+    const hasCrypto = rawTrades.some(trade => trade.market === "crypto");
+    const lastColumn = hasCrypto ? "R" : "Q";
     const headers = ["賣出／平倉", "買入／開倉", "持有天數", "股名", "代號／Ticker", "數量", "幣別", "平均成本", "賣出／平倉價", "賣出匯率", "原幣成本", "原幣賣出金額", "原幣獲利", "台幣成本", "台幣賣出金額", "台幣獲利", "獲利%"];
+    if (hasCrypto) headers.push("交易手續費／資金流水（USDT）");
     const detailRow = (trade) => [
       tradeDate(trade.sellDate),
       trade.buyDateEnd && trade.buyDateEnd !== trade.buyDate ? `${tradeDate(trade.buyDate)}–${tradeDate(trade.buyDateEnd)}` : tradeDate(trade.buyDate),
@@ -2217,6 +2239,7 @@ function exportTradeHistoryExcel() {
       trade.proceedsTwd,
       trade.pnlTwd,
       trade.pnlPct / 100,
+      ...(hasCrypto ? [trade.market === "crypto" ? toNumber(trade.cashflowUsdt) : ""] : []),
     ];
     const rows = trades.map(detailRow);
     const detailRows = rawTrades.map(detailRow);
@@ -2225,35 +2248,41 @@ function exportTradeHistoryExcel() {
     const totalPnl = trades.reduce((sum, trade) => sum + trade.pnlTwd, 0);
     const totalPnlPct = totalCost ? totalPnl / totalCost : 0;
     const totalRow = ["", "合計", "", "", "", "", "", "", "", "", "", "", "", totalCost, totalProceeds, totalPnl, totalPnlPct];
+    if (hasCrypto) totalRow.push(trades.reduce((sum, trade) =>
+      sum + (trade.market === "crypto" ? toNumber(trade.cashflowUsdt) : 0), 0));
     const worksheet = window.XLSX.utils.aoa_to_sheet([headers, ...rows, [], totalRow]);
     worksheet["!cols"] = [
       { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 12 },
       { wch: 8 }, { wch: 13 }, { wch: 13 }, { wch: 11 }, { wch: 15 }, { wch: 16 },
       { wch: 15 }, { wch: 15 }, { wch: 16 }, { wch: 15 }, { wch: 11 },
     ];
-    worksheet["!autofilter"] = { ref: `A1:Q${rows.length + 1}` };
+    if (hasCrypto) worksheet["!cols"].push({wch:32});
+    worksheet["!autofilter"] = { ref: `A1:${lastColumn}${rows.length + 1}` };
     for (let row = 2; row <= rows.length + 1; row += 1) {
       ["F", "H", "I", "J", "K", "L", "M", "N", "O", "P"].forEach((column) => {
         if (worksheet[`${column}${row}`]) worksheet[`${column}${row}`].z = "#,##0.00";
       });
       if (worksheet[`Q${row}`]) worksheet[`Q${row}`].z = "0.00%";
+      if (worksheet[`R${row}`]) worksheet[`R${row}`].z = "#,##0.######";
     }
     const totalRowNumber = rows.length + 3;
     ["N", "O", "P"].forEach((column) => {
       if (worksheet[`${column}${totalRowNumber}`]) worksheet[`${column}${totalRowNumber}`].z = "#,##0.00";
     });
     if (worksheet[`Q${totalRowNumber}`]) worksheet[`Q${totalRowNumber}`].z = "0.00%";
+    if (worksheet[`R${totalRowNumber}`]) worksheet[`R${totalRowNumber}`].z = "#,##0.######";
 
     const workbook = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(workbook, worksheet, "交易紀錄");
     const detailWorksheet = window.XLSX.utils.aoa_to_sheet([headers, ...detailRows]);
     detailWorksheet["!cols"] = worksheet["!cols"];
-    detailWorksheet["!autofilter"] = { ref: `A1:Q${detailRows.length + 1}` };
+    detailWorksheet["!autofilter"] = { ref: `A1:${lastColumn}${detailRows.length + 1}` };
     for (let row = 2; row <= detailRows.length + 1; row += 1) {
       for (const column of ["F", "H", "I", "J", "K", "L", "M", "N", "O", "P"]) {
         if (detailWorksheet[`${column}${row}`]) detailWorksheet[`${column}${row}`].z = "#,##0.00";
       }
       if (detailWorksheet[`Q${row}`]) detailWorksheet[`Q${row}`].z = "0.00%";
+      if (detailWorksheet[`R${row}`]) detailWorksheet[`R${row}`].z = "#,##0.######";
     }
     window.XLSX.utils.book_append_sheet(workbook, detailWorksheet, "逐筆明細");
     window.XLSX.utils.book_append_sheet(workbook, createMonthlyPerformanceSheet(trades), "每月績效");

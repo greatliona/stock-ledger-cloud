@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stock Ledger!</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=L1.5.105" />
-    <link rel="stylesheet" href="styles.css?v=L1.5.105" />
+    <link rel="icon" type="image/png" href="favicon.png?v=L1.5.106" />
+    <link rel="stylesheet" href="styles.css?v=L1.5.106" />
   </head>
   <body>
     <main class="app-shell">
@@ -14,7 +14,7 @@
           <p class="eyebrow">Portfolio Ledger！</p>
           <div class="title-line">
             <h1>Stock Ledger!</h1>
-            <span class="app-version">L1.5.105</span>
+            <span class="app-version">L1.5.106</span>
           </div>
         </div>
         <select id="themeSelect" class="theme-toggle" aria-label="外觀主題">
@@ -420,6 +420,7 @@
               <span>賣出價</span>
               <span>總成本</span>
               <span>賣出金額</span>
+              <span class="trade-record-cashflow-header">交易手續費／資金流水</span>
               <span>獲利</span>
               <span>獲利%</span>
               <span></span>
@@ -484,11 +485,12 @@
           <label>平倉日期<input id="cryptoCloseDate" type="text" placeholder="YYYY/MM/DD" required /></label>
           <label>平倉價<input id="cryptoClosePrice" type="number" min="0" step="any" required /></label>
           <label>美元／USDT 台幣匯率<input id="cryptoCloseFxRate" type="number" min="0.001" step="any" required /></label>
+          <label class="crypto-cashflow-field">交易手續費／資金流水（USDT）<input id="cryptoCloseCashflow" type="text" placeholder="例：-3.5 或 +2" /></label>
         </div>
         <div class="trade-dialog-preview" aria-live="polite">
           <span>保證金成本<strong id="cryptoCloseCost">$0</strong></span>
           <span>平倉權益<strong id="cryptoCloseProceeds">$0</strong></span>
-          <span>獲利<strong id="cryptoClosePnl">$0</strong></span>
+          <span>最終獲利<strong id="cryptoClosePnl">$0</strong></span>
           <span>獲利%<strong id="cryptoClosePnlPct">0%</strong></span>
         </div>
         <p id="cryptoCloseError" class="trade-dialog-error" role="alert"></p>
@@ -522,6 +524,6 @@
     </template>
 
     <script src="xlsx.mini.min.js?v=0.20.3"></script>
-    <script src="app.js?v=L1.5.105"></script>
+    <script src="app.js?v=L1.5.106"></script>
   </body>
 </html>
