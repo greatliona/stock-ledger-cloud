@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.107", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.5.108", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -68,6 +68,7 @@ function refreshUsPrices() {
   const timer = setTimeout(() => {
     if (pendingUsQuoteRequest?.id !== id) return;
     pendingUsQuoteRequest = null;
+    window.parent.postMessage({type:"ledger-us-quotes-cancel", id}, "*");
     button.disabled = false;
     button.removeAttribute("aria-busy");
     const phase = pendingUsQuoteRequestPhase;

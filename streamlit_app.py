@@ -198,34 +198,48 @@ html[data-stock-ledger-theme="redfish"] [data-testid="stTextInput"] :is([data-ba
 
 render_host_style()
 
-@st.fragment(run_every=1)
+@st.fragment
 def render_ledger():
+    # The bridge requests status only after a manual quote request. Reading
+    # the keyed widget state first lets this same fragment run acknowledge it.
+    request = st.session_state.get("ledger")
     job = st.session_state.get("quote_job")
-    if job:
-        st.session_state["quote_reply"] = job.snapshot()
-    rejection = st.session_state.pop("quote_rejection", None)
-    if rejection:
-        st.session_state["quote_reply"] = rejection
+    reply = None
+    if isinstance(request, dict) and isinstance(request.get("id"), str):
+        identifier = request["id"]
+        symbols = request.get("symbols")
+        rejection = st.session_state.get("quote_rejection")
+        if isinstance(symbols, list) and 0 < len(symbols) <= 50 and (
+            identifier != st.session_state.get("quote_request_id") and (not job or job.id != identifier)
+        ):
+            st.session_state["quote_request_id"] = identifier
+            if job and job.snapshot().get("phase") == "running":
+                rejection = {"id":identifier, "error":"上一筆後端查詢尚未結束；未重複送出", "quotes":{}, "errors":{}}
+                st.session_state["quote_rejection"] = rejection
+            else:
+                job = QuoteJob(identifier, quote_backend.fetch_us_quotes, symbols,
+                               dict(st.secrets.get("futu", {})), quote_backend.QUOTE_PROGRESS)
+                st.session_state["quote_job"] = job
+                st.session_state.pop("quote_rejection", None)
+                rejection = None
+        if rejection and rejection["id"] == identifier:
+            reply = rejection
+        elif job and job.id == identifier:
+            reply = job.snapshot()
+        if reply is not None:
+            reply = {**reply, "pollSequence":request.get("pollSequence", 0)}
     ledger = ledger_component()
     # Initial zero height prevents the framework's default 44px loading
     # skeleton. The bridge reports the measured height after HTML loads.
-    request = ledger(html=st.session_state["ledger_html"], reply=st.session_state.get("quote_reply"), height=0, key="ledger")
-    if isinstance(request, dict) and isinstance(request.get("symbols"), list) and isinstance(request.get("id"), str) and request["id"] != st.session_state.get("quote_request_id"):
-        if job and job.snapshot().get("phase") == "running":
-            st.session_state["quote_request_id"] = request["id"]
-            st.session_state["quote_rejection"] = {"id":request["id"], "error":"上一筆後端查詢尚未結束；未重複送出", "quotes":{}, "errors":{}}
-            return
-        st.session_state["quote_request_id"] = request["id"]
-        st.session_state["quote_job"] = QuoteJob(request["id"], quote_backend.fetch_us_quotes,
-            request["symbols"], dict(st.secrets.get("futu", {})), quote_backend.QUOTE_PROGRESS)
+    ledger(html=st.session_state["ledger_html"], reply=reply, height=0, key="ledger")
 
 
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.5.107":
+    if st.session_state.get("ledger_page_version") != "L1.5.108":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.5.107"
+        st.session_state["ledger_page_version"] = "L1.5.108"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>

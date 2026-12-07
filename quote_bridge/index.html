@@ -7,7 +7,7 @@ html,body { margin:0; padding:0; background:transparent; } iframe { display:bloc
 <script>
 const frame = document.getElementById("ledger");
 let mounted = false, reply = null, loaded = false;
-let activeRequestId = null;
+let activeRequestId = null, quotePollTimer = null, quotePollSequence = 0, quoteDeadline = 0;
 let resizeObserver, pendingResize = 0, lastHeight = 0;
 let themeObserver, activeHost, activeHostTheme, loginReady, loginRecovery;
 const themeColors = {
@@ -153,7 +153,10 @@ function observeTheme() {
   syncHostTheme();
 }
 window.addEventListener("pagehide", event => {
-  if (!event?.persisted) loginRecovery?.dispose();
+  if (!event?.persisted) {
+    loginRecovery?.dispose();
+    stopQuoteWait();
+  }
   themeObserver?.disconnect();
   clearHostTheme();
 });
@@ -215,14 +218,31 @@ function syncHeight() {
 function scheduleResize() {
   if (!pendingResize) pendingResize = requestAnimationFrame(syncHeight);
 }
+function stopQuoteWait() {
+  if (quotePollTimer !== null) clearTimeout(quotePollTimer);
+  quotePollTimer = null;
+  activeRequestId = null;
+}
+function scheduleQuotePoll() {
+  if (quotePollTimer !== null) return;
+  if (Date.now() >= quoteDeadline) { stopQuoteWait(); return; }
+  quotePollTimer = setTimeout(() => {
+    quotePollTimer = null;
+    if (!activeRequestId || Date.now() >= quoteDeadline) { stopQuoteWait(); return; }
+    // No symbols: a status check cannot start another provider request.
+    send("streamlit:setComponentValue", {value:{id:activeRequestId, pollSequence:++quotePollSequence}, dataType:"json"});
+  }, 1000);
+}
 function deliver() {
-  if (!loaded || !reply || reply.id !== activeRequestId) return;
+  if (!loaded || !reply || reply.id !== activeRequestId || reply.pollSequence !== quotePollSequence) return;
+  if (Date.now() >= quoteDeadline) { stopQuoteWait(); return; }
   if (reply.phase === "accepted" || reply.phase === "running") {
     frame.contentWindow.postMessage({type:"ledger-us-quotes-progress", ...reply, phase:"accepted"}, "*");
+    scheduleQuotePoll();
     return;
   }
   frame.contentWindow.postMessage({type:"ledger-us-quotes-result", ...reply}, "*");
-  activeRequestId = null;
+  stopQuoteWait();
 }
 frame.addEventListener("load", () => {
   if (!mounted) return;
@@ -265,10 +285,15 @@ window.addEventListener("message", event => {
     }
     else deliver();
     scheduleResize();
+  } else if (event.source === frame.contentWindow && event.data?.type === "ledger-us-quotes-cancel") {
+    if (event.data.id === activeRequestId) stopQuoteWait();
   } else if (event.source === frame.contentWindow && event.data?.type === "ledger-us-quotes-request") {
     const {id, symbols} = event.data;
-    if (typeof id === "string" && Array.isArray(symbols) && symbols.length <= 50) {
+    if (typeof id === "string" && id !== activeRequestId && Array.isArray(symbols) && symbols.length && symbols.length <= 50) {
+      stopQuoteWait();
       activeRequestId = id;
+      quotePollSequence = 0;
+      quoteDeadline = Date.now() + 35000;
       frame.contentWindow.postMessage({type:"ledger-us-quotes-progress", id, phase:"bridge"}, "*");
       send("streamlit:setComponentValue", {value:{id, symbols}, dataType:"json"});
     }
