@@ -1,44 +1,68 @@
-const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const source=fs.readFileSync(__dirname+'/app.js','utf8');
-function fn(name) {
-  const start=source.indexOf('function '+name+'('),end=source.indexOf('\nfunction ',start+1);
-  return source.slice(start,end<0?undefined:end);
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const source = fs.readFileSync(__dirname + '/app.js', 'utf8');
+const slices = [
+  ['南電凱基63售08', '南電', 294670], ['帆宣凱基61售06', '帆宣', 290000],
+  ['華碩凱基66售03', '華碩', 240000], ['事欣科元大68購01', '事欣科', 198000],
+  ['天鈺凱基64購01', '天鈺', 187600], ['南亞凱基66購06', '南亞', 145000],
+];
+
+function draw(width, entries = slices, cash = 125541) {
+  const traces = Object.fromEntries(['pieChart', 'usStockPieChart', 'cryptoPieChart', 'categoryPieChart'].map(key => {
+    const arcs = [], labels = [], lines = [];
+    const context = new Proxy({
+      arc: (...args) => arcs.push(args),
+      fillText: (...args) => labels.push(args),
+      lineTo: (...args) => lines.push(args),
+      measureText: s => ({width:[...s].length * 8}),
+    }, {get:(target, key) => key in target ? target[key] : ()=>{}});
+    const canvas = {style:{}, getContext:()=>context, getBoundingClientRect:()=>({width})};
+    return [key, {arcs, labels, lines, canvas}];
+  }));
+  const state = {
+    holdings:entries.map(([name, group, currentPrice], i) => ({id:String(i), name, group, symbol:'TEST'+i, shares:1, avgCost:100, currentPrice})),
+    usHoldings:[{symbol:'VOO', shares:1, avgCost:100, currentPrice:110}],
+    cryptoContracts:[{name:'BTCUSDT', side:'long', quantity:1, marginUsdt:500, leverage:2, currentPrice:125, entryPrice:100}],
+    funds:[{cost:300, currentValue:400}], cash, usdTwdRate:32, cryptoCashUsdt:75, usCashUsd:0,
+  };
+  const scope = vm.createContext({
+    state, els:Object.fromEntries(Object.entries(traces).map(([key, trace])=>[key, trace.canvas])),
+    window:{devicePixelRatio:2}, chineseNameSorter:new Intl.Collator('zh-TW'),
+    getComputedStyle:()=>({getPropertyValue:()=> '#ababab'}), document:{documentElement:{dataset:{theme:'redfish'}}},
+  });
+  vm.runInContext(source.match(/^function \w+\([^]*?^}/gm).join('\n'), scope);
+  scope.getHoldingGroupName = holding => holding.group;
+  scope.getGroupedPieColor = () => '#ff0000';
+  scope.assignPieColorFamilies = () => new Map();
+  scope.getPieGroupBaseColor = () => '#ff0000';
+  scope.drawPieChart();
+  scope.drawCategoryPieChart();
+  scope.drawCryptoPieChart();
+  scope.drawUsStockPieChart();
+  return traces;
 }
-const scope=vm.createContext({});
-vm.runInContext(fn('getStockPieLayout'),scope);
-for(const width of [280,320,390,600,719,720,1280]) {
-  for(const count of [0,1,5,6,12,40]) {
-    const layout=scope.getStockPieLayout(width,count),compact=width<720;
-    assert.equal(layout.large,count<=5);
-    assert(layout.radius>0);
-    if(count>5) {
-      assert.equal(layout.chartHeight,compact?640:880);
-      assert.equal(layout.radius,compact?Math.min((width-208)/2,76):Math.min((width-360)/2,880*.34,210));
-    } else if(compact) {
-      assert.equal(layout.radius,Math.min(width/2-12,180),'same large circle as US/other compact pies');
-      assert.equal(layout.chartHeight,Math.max(320,width));
-    }
+
+for (const width of [220, 280, 320, 390, 430, 719]) {
+  const trace = draw(width);
+  const stock = trace.pieChart;
+  assert.equal(stock.arcs.length, 7, 'cash plus six stock slices');
+  assert(stock.arcs[0][2] >= Math.min(width * .38, 160), 'mobile pie uses most of its available width');
+  assert.equal(stock.canvas.width, width * 2);
+  assert.deepEqual(stock.labels.slice(1).filter((_, i)=>i % 2 === 0).map(row=>row[0]), ['Cash', ...slices.map(row=>row[0])]);
+  assert(stock.labels.some(([label])=>label.includes('8%  $125,541')));
+  assert.equal(trace.cryptoPieChart.labels[1][0], 'USDT');
+  for (const {arcs, labels, lines, canvas} of Object.values(trace)) {
+    const [, y, radius] = arcs[0];
+    assert.equal(lines.length, 0, 'no mobile leader lines');
+    assert(labels.every(row=>row[2] > y + radius && row[2] < parseInt(canvas.style.height)), 'all legend text below pie and inside canvas');
+    assert(labels.every((row, i)=>!i || row[2] - labels[i-1][2] >= 14), 'distinct text lines');
   }
 }
-function draw(count,cash=0,width=390) {
-  const arcs=[],labels=[];
-  const context=new Proxy({arc:(...args)=>arcs.push(args)}, {get:(target,key)=>key in target?target[key]:()=>{}});
-  const canvas={style:{},getContext:()=>context,getBoundingClientRect:()=>({width})};
-  const state={holdings:Array.from({length:count},(_,i)=>({id:String(i),name:'股票'+i,symbol:'TEST'+i,shares:1,avgCost:100,currentPrice:100})),cash};
-  const ctx=vm.createContext({state,els:{pieChart:canvas},window:{devicePixelRatio:2},
-    stockBookValue:h=>h.currentPrice,stockDisplaySymbol:h=>h.symbol,getHoldingGroupName:h=>h.name,
-    chineseNameSorter:new Intl.Collator('zh-TW'),toNumber:Number,
-    assignPieColorFamilies:()=>new Map(),getGroupedPieColor:()=>'#ff0000',
-    buildPieGroupSummary:slices=>slices,getPieGroupSummaryHeight:()=>80,pieThemeColor:c=>c,
-    formatNumber:n=>String(n),money:n=>'$'+n,getInsidePieLabelRadiusFactor:()=>.58,
-    drawPieLabelLines:()=>{},drawSeparatedInsidePieLabels:(_,items)=>labels.push(items.length),
-    drawMobileOutsidePieLabels:()=>{},drawOutsidePieLabels:()=>{},drawPieGroupSummary:()=>{}});
-  vm.runInContext(fn('getStockPieLayout')+fn('drawPieChart'),ctx);
-  ctx.drawPieChart();
-  assert.equal(arcs.length,count+(cash>0?1:0),'no holdings dropped while changing layout');
-  if(count===5) {assert.equal(arcs[0][2],Math.min(width/2-12,180));assert.equal(labels[0],count+(cash>0?1:0));}
-  if(count>5) {assert.equal(arcs[0][2],Math.min((width-208)/2,76));assert.equal(labels.length,0);}
-  return canvas;
-}
-draw(5);draw(5,100);draw(6,100);draw(20);draw(0);
-console.log('PASS: adaptive 0–5 vs 6+ layouts, cash excluded from count, all slices preserved, narrow/desktop widths and dense layout unchanged');
+const duplicate = draw(320, [...slices, ['南電另一檔', '南電', 1000]]).pieChart;
+assert(duplicate.labels.some(row=>row[0]==='中文股名小計'), 'group subtotal remains when multiple warrants share a company');
+assert(duplicate.labels.some(row=>row[0]==='南電另一檔'), 'every underlying slice is identified');
+const empty = draw(280, [], 0).pieChart;
+assert.equal(empty.canvas.style.height, '96px');
+assert.equal(empty.arcs.length, 0);
+assert.equal(draw(1280).pieChart.arcs[0][2], 210);
+assert.equal(draw(1280).pieChart.canvas.style.height, '952px', 'existing dense desktop result');
+console.log('PASS: mobile 220–719px, screenshot-like holdings, USDT/cash order, no label overlap, subtotals, desktop');
