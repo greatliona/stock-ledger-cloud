@@ -77,6 +77,7 @@ state.dailyPriceHistory=[];
 assert.equal(scope.pieDailyChangeContent('category',now).text,'DPnL —','no usable history must not look like zero DPnL');
 previous.date='2026-11-22';previous.cashRecorded=false;
 state.usHoldings=[];state.funds=[];state.cryptoContracts=[];
+previous.fundTotal=0;
 state.usCashUsd=previous.usCashUsd=0;state.cryptoCashUsdt=previous.cryptoCashUsdt=0;
 assert.equal(scope.pieDailyChangeContent('category',now).text,'DPnL —','empty positions and known zero currency cash do not mask missing TWD cash');
 state.cash=120000;previous.cash=120000;previous.cashRecorded=true;

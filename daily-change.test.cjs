@@ -48,7 +48,7 @@ for (const [amount, expected] of [[6200,'+$6.2K'],[6299.99,'+$6.2K'],[-6299.99,'
 }
 assert.equal(ctx.getDailyChange('fund',fund,day2).amount,10000);
 fund.cost+=10000; fund.currentValue+=10000;
-assert.equal(ctx.getDailyChange('fund',fund,day2).available,false,'do not count fund contributions as daily price gain');
+assert.equal(ctx.getDailyChange('fund',fund,day2).amount,20000,'fund DPnL directly compares valuations');
 fund.cost-=10000; fund.currentValue-=10000;
 tw.shares=500; assert.equal(ctx.getDailyChange('tw',tw,day2).amount,2500,'use current qty, not market value subtraction');
 tw.shares=2000; assert.equal(ctx.getDailyChange('tw',tw,day2).amount,10000);
@@ -67,7 +67,7 @@ state.history[0].prices.tw=80;
 assert.equal(ctx.getDailyChange('tw',{...tw,symbol:'OTHER'},day2).available,false,'renamed ticker must not inherit legacy price with the same id');
 assert.equal(ctx.getDailyChange('tw',legacy,day2).amount,6);
 assert.equal(ctx.getDailyChange('us',legacy,day2).amount,288);
-assert.equal(ctx.getDailyChange('fund',{...legacy,currentValue:110},day2).available,false,'old fund data has no comparable cost');
+assert.equal(ctx.getDailyChange('fund',{...legacy,currentValue:110},day2).amount,10,'legacy valuation alone is enough');
 assert.equal(ctx.getDailyChange('crypto',{...crypto,id:'legacy'},day2).available,false,'never reconstruct crypto price from equity');
 
 const migrated = ctx.migrateState(JSON.parse(JSON.stringify(state)));

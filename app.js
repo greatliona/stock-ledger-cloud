@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.5.109", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.6.1", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -730,8 +730,6 @@ els.fundsBody.addEventListener("click", (event) => {
     fund.name = name;
     fund.cost = toNumber(editRow.querySelector("[data-edit-fund-field='cost']").value);
     fund.currentValue = toNumber(editRow.querySelector("[data-edit-fund-field='currentValue']").value);
-    const netFlow = toOptionalNumber(editRow.querySelector("[data-edit-fund-field='netFlow']").value);
-    fund.dailyFlow = {date:dailyPriceDate(), amount:netFlow};
     fund.lastUpdated = "手動";
     editingFundId = "";
     saveAndRender("已更新基金資料。");
@@ -1341,8 +1339,6 @@ function renderFunds() {
     const pnl = (fund.currentValue || 0) - (fund.cost || 0);
     const pct = fund.cost ? pnl / fund.cost * 100 : 0;
     const editing = editingFundId === fund.id;
-    const date = dailyPriceDate();
-    const flowInput = fund.dailyFlow?.date === date ? getFundDailyFlow(fund, date) ?? "" : 0;
     const card = document.createElement("details");
     card.className = "crypto-card fund-card";
     card.open = openFundCards.has(fund.id) || editing;
@@ -1354,7 +1350,6 @@ function renderFunds() {
           <label>成本${editing ? `<input data-edit-fund-field="cost" type="number" min="0" step="any" required value="${fund.cost}" />` : `<strong>${money(fund.cost)}</strong>`}</label>
           <label>目前總額${editing ? `<input data-edit-fund-field="currentValue" type="number" min="0" step="any" required value="${fund.currentValue}" />` : `<span class="fund-current-line"><strong>${money(fund.currentValue)}</strong>${dailyChangeMarkup("fund", fund)}</span>`}</label>
         </div>
-        ${editing ? `<label>今日申贖淨額（台幣）<input data-edit-fund-field="netFlow" type="number" step="any" value="${flowInput}" aria-describedby="fund-flow-help" /><small id="fund-flow-help">只改成本或更新市值填 0；申購填正數、贖回填負數，填今日累計淨額。不確定可留空。</small></label>` : ""}
         <div class="card-edit-actions">
           ${editing ? `<button type="button" class="secondary-btn" data-edit-fund-save-id="${escapeHTML(fund.id)}">儲存</button><button type="button" class="secondary-btn" data-edit-fund-cancel-id="${escapeHTML(fund.id)}">取消</button>` : `<button type="button" class="secondary-btn" data-edit-fund-id="${escapeHTML(fund.id)}">修改</button><button type="button" class="mini-btn" data-delete-fund-id="${escapeHTML(fund.id)}" aria-label="刪除 ${escapeHTML(fund.name)}">x</button>`}
         </div>
@@ -2899,68 +2894,6 @@ function formatChartDateLabel(date, index, firstDate, previousDate) {
   return `${month}${day}`;
 }
 
-function drawCompactAllocationPie(canvas, context, width, ratio, slices, total, title, emptyText, groupedRows = [], groupTitle = "中文股名小計") {
-  // Narrow views have no leader-line gutters or labels inside wedges.
-  // Use the available width for the pie; keep every slice's full legend below.
-  const radius = Math.max(12, Math.min(width / 2 - 24, 160));
-  const chartHeight = total ? 2 * radius + 32 : 96;
-  const legendHeight = total ? 36 + slices.length * 36 : 0;
-  const summaryHeight = groupedRows.length ? getPieGroupSummaryHeight(groupedRows, width, true) : 0;
-  const height = chartHeight + legendHeight + summaryHeight;
-  canvas.style.height = `${height}px`;
-  canvas.width = Math.max(1, Math.round(width * ratio));
-  canvas.height = Math.max(1, Math.round(height * ratio));
-  context.scale(ratio, ratio);
-  context.clearRect(0, 0, width, height);
-  context.textBaseline = "middle";
-  if (!total) {
-    context.textAlign = "center";
-    context.font = "14px sans-serif";
-    context.fillStyle = canvasThemeColor("--muted");
-    context.fillText(emptyText, width / 2, height / 2);
-    return;
-  }
-
-  const cashAngle = slices[0]?.isCash ? 2 * Math.PI * slices[0].value / total : 0;
-  let start = -Math.PI / 2 - cashAngle;
-  for (const slice of slices) {
-    const end = start + 2 * Math.PI * slice.value / total;
-    context.fillStyle = pieThemeColor(slice.color);
-    context.strokeStyle = "rgba(23, 33, 28, 0.32)";
-    context.lineWidth = 0.8;
-    context.beginPath();
-    context.moveTo(width / 2, chartHeight / 2);
-    context.arc(width / 2, chartHeight / 2, radius, start, end);
-    context.closePath();
-    context.fill();
-    context.stroke();
-    start = end;
-  }
-
-  context.fillStyle = canvasThemeColor("--chart-summary");
-  context.strokeStyle = canvasThemeColor("--line");
-  context.fillRect(12, chartHeight, width - 24, legendHeight - 8);
-  context.strokeRect(12, chartHeight, width - 24, legendHeight - 8);
-  context.textAlign = "left";
-  context.font = "700 12px sans-serif";
-  context.fillStyle = canvasThemeColor("--muted");
-  context.fillText(title, 22, chartHeight + 14, width - 44);
-  slices.forEach((slice, index) => {
-    const rowY = chartHeight + 35 + index * 36;
-    const details = `${formatNumber(slice.value / total * 100)}%  ${money(slice.value)}`;
-    context.fillStyle = slice.color;
-    context.fillRect(22, rowY - 4, 9, 9);
-    context.fillStyle = canvasThemeColor("--chart-label");
-    context.font = "700 12px sans-serif";
-    context.fillText(slice.label, 38, rowY, width - 58);
-    context.font = "11px sans-serif";
-    context.fillText(details, 38, rowY + 14, width - 58);
-  });
-  if (summaryHeight) {
-    drawPieGroupSummary(context, groupedRows, width, chartHeight + legendHeight, summaryHeight, true, groupTitle, true);
-  }
-}
-
 function getStockPieLayout(width, holdingCount) {
   const compact = width < 720;
   const large = holdingCount <= 5;
@@ -3023,11 +2956,6 @@ function drawPieChart() {
   slices.splice(0, slices.length, ...coloredSlices);
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   const summaryRows = buildPieGroupSummary(slices, groupNames, groupColorFamilies, total);
-  if (compactPie) {
-    const groupedRows = summaryRows.length < slices.length ? summaryRows : [];
-    drawCompactAllocationPie(canvas, context, width, ratio, slices, total, "台股明細", "尚未有台灣股市市值", groupedRows);
-    return;
-  }
   const layout = getStockPieLayout(width, slices.filter(slice => !slice.isCash).length);
   const chartHeight = layout.chartHeight;
   const summaryHeight = getPieGroupSummaryHeight(summaryRows, width, compactPie);
@@ -3071,7 +2999,7 @@ function drawPieChart() {
   const insideLabels = [];
   const outsideLabels = [];
   const insideLabelMids = slices
-    .filter((slice) => (slice.value / total) * 100 >= (compactPie ? 16 : 12))
+    .filter((slice) => !compactPie && (slice.value / total) * 100 >= 12)
     .map((slice) => (slice.start + slice.end) / 2);
   for (const slice of slices) {
     const percent = (slice.value / total) * 100;
@@ -3081,7 +3009,7 @@ function drawPieChart() {
       // Match the other large pies: keep labels inside the circle, using the
       // existing collision-aware label placement instead of reserving gutters.
       insideLabels.push({lines, mid, angle:slice.end - slice.start, percent});
-    } else if (percent >= (compactPie ? 16 : 12)) {
+    } else if (!compactPie && percent >= 12) {
       const labelRadius = radius * getInsidePieLabelRadiusFactor(
         mid,
         slice.end - slice.start,
@@ -3152,10 +3080,6 @@ function drawCategoryPieChart() {
     percent: total ? (slice.value / total) * 100 : 0,
     color: getPieGroupBaseColor(slice.group, groupColorFamilies),
   }));
-  if (compactPie) {
-    drawCompactAllocationPie(canvas, context, width, ratio, slices, total, "資產類別小計", "尚未有資產資料");
-    return;
-  }
   const chartHeight = compactPie ? Math.max(320, width) : Math.max(620, Math.min(760, width * 0.62));
   const summaryHeight = getPieFlowSummaryHeight(context, summaryRows, width, compactPie);
   const height = chartHeight + summaryHeight;
@@ -3289,11 +3213,6 @@ function drawCryptoPieChart() {
 
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   const summaryRows = buildPieGroupSummary(slices, groupNames, groupColorFamilies, total);
-  if (compactPie) {
-    drawCompactAllocationPie(canvas, context, width, ratio, slices, total, "加密合約明細", "尚未有加密合約資料",
-      summaryRows.length < slices.length ? summaryRows : [], "加密合約小計");
-    return;
-  }
   const chartHeight = compactPie ? Math.max(320, width) : Math.max(620, Math.min(760, width * 0.62));
   const summaryHeight = getPieFlowSummaryHeight(context, summaryRows, width, compactPie);
   const height = chartHeight + summaryHeight;
@@ -3398,11 +3317,6 @@ function drawUsStockPieChart() {
   const total = slices.reduce((sum, slice) => sum + slice.value, 0);
   const groupNames = [...new Set(slices.map((slice) => slice.group))];
   const summaryRows = buildPieGroupSummary(slices, groupNames, groupColorFamilies, total);
-  if (compactPie) {
-    drawCompactAllocationPie(canvas, context, width, ratio, slices, total, "美股持股明細", "尚未有美股市值",
-      summaryRows.length < slices.length ? summaryRows : [], "美股持股小計");
-    return;
-  }
   const chartHeight = compactPie ? Math.max(320, width) : Math.max(620, Math.min(760, width * 0.62));
   const summaryHeight = getPieGroupSummaryHeight(summaryRows, width, compactPie);
   const height = chartHeight + summaryHeight;
@@ -3968,7 +3882,8 @@ function drawMobileOutsidePieLabels(context, labels, centerX, centerY, radius, h
 
     context.font = "700 8.5px sans-serif";
     const maxLineWidth = Math.max(...sideLabels.flatMap((label) => label.lines.map((line) => context.measureText(line).width)));
-    const labelInset = Math.min(width / 2 - 18, Math.max(74, maxLineWidth + 8));
+    // Keep the whole label column and the color marker outside the circle.
+    const labelInset = Math.max(9, Math.min(width / 2 - radius - 14, Math.max(74, maxLineWidth + 8)));
 
     for (const label of sideLabels) {
       const direction = side === "right" ? 1 : -1;
@@ -3986,7 +3901,7 @@ function drawMobileOutsidePieLabels(context, labels, centerX, centerY, radius, h
       context.fillStyle = canvasThemeColor("--chart-label");
       context.textAlign = side === "right" ? "left" : "right";
       context.textBaseline = "middle";
-      drawPieLabelLines(context, label.lines, textX, label.y, lineHeight);
+      drawPieLabelLines(context, label.lines, textX, label.y, lineHeight, labelInset - 8);
     }
   }
 }
@@ -4170,9 +4085,13 @@ function getPieFlowSummaryHeight(context, rows, width, compactPie) {
   return Math.max(72, 48 + lineCount * 24);
 }
 
-function drawPieLabelLines(context, lines, x, y, lineHeight) {
+function drawPieLabelLines(context, lines, x, y, lineHeight, maxWidth) {
   const offset = ((lines.length - 1) * lineHeight) / 2;
-  lines.forEach((line, index) => context.fillText(line, x, y - offset + index * lineHeight));
+  lines.forEach((line, index) => {
+    const lineY = y - offset + index * lineHeight;
+    if (maxWidth === undefined) context.fillText(line, x, lineY);
+    else context.fillText(line, x, lineY, maxWidth);
+  });
 }
 
 function drawCompactPieLegend(context, slices, total, x, y, width, columns = 1) {
@@ -4363,29 +4282,17 @@ function getDailyPriceBaseline(market, item, date) {
   return typeof price === "number" && Number.isFinite(price) && price >= 0 ? {price, legacy:true} : null;
 }
 
-function getFundDailyFlow(fund, date) {
-  return fund.dailyFlow?.date === date && Number.isFinite(fund.dailyFlow.amount) ? fund.dailyFlow.amount : null;
-}
-
 function getDailyChange(market, item, now = new Date()) {
-  const today = dailyPriceDate(now);
-  const date = previousPriceDate(today);
+  const date = previousPriceDate(dailyPriceDate(now));
   const previous = getDailyPriceBaseline(market, item, date);
   const missing = reason => ({available:false, date, reason});
-  if (!previous || previous.price <= 0) return missing("無前一日最後紀錄" + (market === "fund" ? "總額" : "價"));
+  if (!previous || (market !== "fund" && previous.price <= 0)) return missing("無前一日最後紀錄" + (market === "fund" ? "總額" : "價"));
   const current = market === "fund" ? item.currentValue : item.currentPrice;
   if (typeof current !== "number" || !Number.isFinite(current) || (market === "fund" ? current < 0 : current <= 0)) return missing("目前價格尚未設定");
   if (market === "fund") {
-    const netFlow = getFundDailyFlow(item, today);
-    const costComparable = Number.isFinite(previous.cost) && Math.abs(previous.cost - toNumber(item.cost)) <= 1e-8;
-    const valueChange = current - previous.price;
-    if (netFlow === null && (item.dailyFlow?.date === today || !costComparable)) {
-      // A historical cost edit cannot tell us what cash actually moved.
-      // Show the valuation difference separately; it is not trading P&L.
-      return {...missing("尚未確認今日申贖淨額（無申贖填 0）"), valuation:{amount:valueChange, basis:previous.price}};
-    }
-    const amount = valueChange - (netFlow ?? 0);
-    return {available:true, date, amount, basis:previous.price, pct:amount / previous.price * 100, netFlow:netFlow ?? 0};
+    const basis = previous.price;
+    const amount = current - basis;
+    return {available:true, date, amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null};
   }
   const quantity = market === "crypto" ? item.quantity : item.shares;
   const fxRate = market === "tw" ? 1 : state.usdTwdRate;
@@ -4397,36 +4304,37 @@ function getDailyChange(market, item, now = new Date()) {
 
 function getCategoryDailyChange(market, now = new Date()) {
   if (market === "all") {
-    // Sum the same unrounded price P&L shown by the four categories; cash
-    // transfers and margin deposits must not become daily trading gains.
+    // Use the same unrounded DPnL shown by each category.
     const categories = ["tw", "us", "fund", "crypto"].map(key => getCategoryDailyChange(key, now));
     const amount = categories.reduce((sum, item) => sum + item.amount, 0);
     const basis = categories.reduce((sum, item) => sum + item.basis, 0);
     const missing = categories.flatMap(item => item.missing);
-    return {available:categories.some(item => item.available), amount, basis, pct:basis > 0 ? amount / basis * 100 : 0,
+    return {available:categories.some(item => item.available), amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null,
       count:categories.reduce((sum, item) => sum + item.count, 0),
       compared:categories.reduce((sum, item) => sum + item.compared, 0), missing, partial:missing.length > 0};
   }
+  if (market === "fund") {
+    const date = previousPriceDate(dailyPriceDate(now));
+    const basis = state.history?.find(item => item.date === date)?.fundTotal;
+    const current = state.funds.reduce((sum, item) => sum + item.currentValue, 0);
+    if (Number.isFinite(basis) && basis >= 0 && Number.isFinite(current) && (basis > 0 || state.funds.length > 0)) {
+      const amount = current - basis;
+      return {available:true, amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null,
+        count:1, compared:1, missing:[], partial:false};
+    }
+  }
   const holdings = {tw:state.holdings, us:state.usHoldings, fund:state.funds, crypto:state.cryptoContracts}[market] || [];
   const items = holdings.filter(item => market === "fund" || (market === "crypto" ? item.quantity : item.shares) > 0);
-  const valid = [], missing = [], valuations = [];
+  const valid = [], missing = [];
   for (const item of items) {
     const change = getDailyChange(market, item, now);
-    if (change.available && Number.isFinite(change.amount) && Number.isFinite(change.basis) && change.basis > 0) valid.push(change);
-    else {
-      missing.push({name:item.name || item.symbol || "未命名", reason:change.reason || "缺少可比較資料"});
-      if (change.valuation) valuations.push(change.valuation);
-    }
+    if (change.available && Number.isFinite(change.amount) && Number.isFinite(change.basis) && (market === "fund" || change.basis > 0)) valid.push(change);
+    else missing.push({name:item.name || item.symbol || "未命名", reason:change.reason || "缺少可比較資料"});
   }
   const amount = valid.reduce((sum, item) => sum + item.amount, 0);
   const basis = valid.reduce((sum, item) => sum + item.basis, 0);
-  const netFlow = valid.reduce((sum, item) => sum + (item.netFlow ?? 0), 0);
-  const valuation = valuations.length > 0 && valuations.length === items.length ? {
-    amount:valuations.reduce((sum, item) => sum + item.amount, 0),
-    basis:valuations.reduce((sum, item) => sum + item.basis, 0),
-  } : null;
-  return {available:valid.length > 0, amount, basis, netFlow, pct:basis > 0 ? amount / basis * 100 : 0,
-    count:items.length, compared:valid.length, missing, partial:missing.length > 0, valuation};
+  return {available:valid.length > 0, amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null,
+    count:items.length, compared:valid.length, missing, partial:missing.length > 0};
 }
 
 function getCashDailyChange(now = new Date()) {
@@ -4543,12 +4451,12 @@ function getPieDailyChange(kind, now = new Date()) {
   const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal
     : kind === "usStock" ? getUsStockPieHoldingTotal() : getPieChartTotals()[kind];
   if (!Number.isFinite(current) || current < 0) return {available:false, date, parts, reason:"目前圓餅總額無效"};
-  // Reconcile before formatting. Fund net flows are not P&L and also must
-  // not appear in the inferred previous value used as the denominator.
+  // Reconcile exactly to the displayed components before formatting/truncation.
+  // Never mix per-position last prices with an independent settlement total.
   const amount = (partial ? compared : parts).reduce((sum, part) => sum + part.amount, 0);
   // The full current pie total is not a valid denominator for a partial sum.
   if (partial) return {available:true, date, current, amount, pct:null, partial:true, parts:compared, reason};
-  const basis = current - amount - parts.reduce((sum, part) => sum + (part.netFlow ?? 0), 0);
+  const basis = current - amount;
   const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
   return {available:true, date, current, amount, basis, pct, parts};
 }
@@ -4593,8 +4501,8 @@ function categoryDailyChangeContent(market, now = new Date()) {
   }
   const change = getCategoryDailyChange(market, now);
   const text = change.available
-    ? `DPnL ${dailyChangeMoney(change.amount)} ${signedPercent(change.pct, 2)}${change.partial ? "（部分）" : ""}`
-    : change.valuation ? fundValuationChangeText(change.valuation) : "DPnL —";
+    ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}${change.partial ? "（部分）" : ""}`
+    : "DPnL —";
   const title = change.missing.length
     ? `已比較 ${change.compared}/${change.count} 筆（${previousPriceDate(dailyPriceDate(now))}）。\n未計入：\n`
       + change.missing.map(item => item.name + "：" + item.reason).join("\n")
@@ -4708,15 +4616,10 @@ function dailyChangeMoney(value) {
   return `${value < 0 ? "-" : "+"}$${truncated.toFixed(1)}K`;
 }
 
-function fundValuationChangeText({amount, basis}) {
-  return `總額變動 ${dailyChangeMoney(amount)} ${signedPercent(amount / basis * 100, 2)}`;
-}
-
 function dailyChangeContent(market, item, now = new Date()) {
   const change = getDailyChange(market, item, now);
   const title = change.available ? "" : `${change.date}：${change.reason}`;
-  const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${signedPercent(change.pct, 2)}`
-    : change.valuation ? fundValuationChangeText(change.valuation) : "DPnL —";
+  const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}` : "DPnL —";
   return {title, text, className:"daily-change " + (change.available ? change.amount > 0 ? "gain" : change.amount < 0 ? "loss" : "daily-neutral" : "daily-neutral")};
 }
 
@@ -5036,8 +4939,6 @@ function migrateState(value) {
         cost: Number.isFinite(Number(fund.cost)) ? toNumber(fund.cost) : toNumber(fund.currentValue),
         currentValue: toNumber(fund.currentValue),
         lastUpdated: String(fund.lastUpdated || ""),
-        dailyFlow: /^\d{4}-\d{2}-\d{2}$/.test(fund.dailyFlow?.date) && (fund.dailyFlow?.amount === null || Number.isFinite(fund.dailyFlow?.amount))
-          ? {date:fund.dailyFlow.date, amount:fund.dailyFlow.amount} : null,
       }))
     : [];
 
