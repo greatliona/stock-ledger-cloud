@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const script = fs.readFileSync(__dirname + "/quote_bridge/login-recovery.js", "utf8");
-function fixture(savedReload, online = true) {
+function fixture(online = true) {
   let time = 100000, id = 0, nonce = 0, mounted = true;
   const timers = new Map(), intervals = new Map(), events = {}, probes = [], reloads = [], notices = [];
   const view = {
@@ -11,7 +11,6 @@ function fixture(savedReload, online = true) {
     navigator: {onLine: online},
     getComputedStyle: () => ({visibility:"visible"}),
     crypto: {getRandomValues: bytes => bytes.fill(++nonce)},
-    sessionStorage: {getItem: () => savedReload, setItem: (_, v) => { savedReload = v; }},
     setTimeout: (fn, ms) => (timers.set(++id, {fn, at:time+ms}), id),
     clearTimeout: id => timers.delete(id),
     setInterval: fn => (intervals.set(++id, fn), id),
@@ -64,10 +63,15 @@ stale.wake();
 assert.equal(stale.probes.length, 1, "only one wake probe in flight");
 stale.recovery.acknowledge("wrong nonce");
 stale.advance(4000);
-assert.equal(stale.reloads.length, 1, "unresponsive socket refreshes once");
+assert.equal(stale.reloads.length, 0, "unresponsive socket never refreshes automatically");
+assert.equal(stale.notices.at(-1).retry.textContent, "重新連線");
 stale.enter();
-stale.advance(8000);
-assert.equal(stale.reloads.length, 1);
+stale.advance(1500);
+stale.advance(4000);
+assert.equal(stale.reloads.length, 0, "repeated timeouts still do not reload");
+stale.notices.at(-1).retry.click();
+stale.notices.at(-1).retry.click();
+assert.equal(stale.reloads.length, 1, "a deliberate click reloads at most once");
 
 const dropped = fixture();
 dropped.enter();
@@ -76,7 +80,10 @@ assert.equal(dropped.probes.length, 0);
 dropped.advance(1);
 assert.equal(dropped.probes.length, 1);
 dropped.advance(4000);
-assert.equal(dropped.reloads.length, 1, "silent Enter also recovers without a wake event");
+assert.equal(dropped.reloads.length, 0, "silent Enter does not refresh the page");
+assert.equal(dropped.notices.at(-1).retry.textContent, "重新連線");
+dropped.recovery.acknowledge(dropped.probes[0]);
+assert(dropped.notices.at(-1).removed, "a late reply clears the retry prompt");
 
 const success = fixture();
 success.enter();
@@ -98,7 +105,7 @@ hidden.host.hidden = false;
 hidden.events.visibilitychange();
 assert.equal(hidden.probes.length, 1, "returning to a suspended tab checks once");
 
-const offline = fixture(undefined, false);
+const offline = fixture(false);
 offline.enter();
 offline.advance(1500);
 assert.match(offline.notices.at(-1).textContent, /離線/);
@@ -109,12 +116,4 @@ assert.equal(offline.probes.length, 1);
 offline.recovery.acknowledge(offline.probes[0]);
 assert(offline.notices.at(-1).removed);
 
-const retry = fixture(95000);
-retry.enter();
-retry.advance(1500);
-retry.advance(4000);
-assert.equal(retry.reloads.length, 0, "recent reload blocks loops");
-assert.equal(retry.notices.at(-1).retry.textContent, "重新連線");
-retry.notices.at(-1).retry.click();
-assert.equal(retry.reloads.length, 1);
-console.log("PASS: wake, hidden-tab resume, healthy/dead socket, silent Enter, offline, no reload after unlock, and loop guard");
+console.log("PASS: wake, healthy/late/dead socket, Enter, offline, unlock and manual-only reconnect");

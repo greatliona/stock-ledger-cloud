@@ -3,10 +3,9 @@
 function createLedgerLoginRecovery(host, sendProbe) {
   const view = host.defaultView;
   const now = () => view.Date.now();
-  const marker = "stock-ledger-login-reload:" + view.location.pathname;
   const scope = ".st-key-ledger-login";
   let lastTick = now(), hiddenAt = host.hidden ? lastTick : null;
-  let pending, probeTimer, submitTimer, statusTimer, reloading = false;
+  let pending, probeTimer, submitTimer, reloading = false;
   let status;
   const locked = () => {
     const field = host.querySelector(scope + " input");
@@ -24,26 +23,21 @@ function createLedgerLoginRecovery(host, sendProbe) {
       const button = host.createElement("button");
       button.type = "button";
       button.textContent = "重新連線";
-      button.addEventListener("click", reload);
+      button.addEventListener("click", reconnect);
       status.append(" ", button);
     }
   }
   function dismiss() {
     status?.remove();
     status = null;
-    view.clearTimeout(statusTimer);
   }
-  function lastReload() {
-    try { return Number(view.sessionStorage.getItem(marker)) || 0; } catch (_) { return 0; }
-  }
-  function reload() {
-    if (reloading || !locked()) return;
+  function reconnect() {
+    if (reloading || !locked() || view.navigator.onLine === false) return;
     reloading = true;
-    try { view.sessionStorage.setItem(marker, String(now())); } catch (_) {}
     view.location.reload();
   }
   function probe() {
-    if (reloading || pending || host.hidden || !locked()) return;
+    if (reloading || probeTimer != null || host.hidden || !locked()) return;
     if (view.navigator.onLine === false) {
       show("目前離線，網路恢復後會自動檢查連線。");
       return;
@@ -51,14 +45,14 @@ function createLedgerLoginRecovery(host, sendProbe) {
     pending = Array.from(view.crypto.getRandomValues(new Uint8Array(16)), byte =>
       byte.toString(16).padStart(2, "0")).join("");
     probeTimer = view.setTimeout(() => {
-      pending = null;
+      probeTimer = null;
       if (host.hidden || !locked()) return;
       if (view.navigator.onLine === false) {
         show("目前離線，網路恢復後會自動檢查連線。");
-      } else if (lastReload() && now() - lastReload() < 30000) {
-        show("登入連線沒有回應。", true);
       } else {
-        reload();
+        // A slow response is not proof the session is dead. Keep the input
+        // intact unless the user explicitly chooses to reconnect.
+        show("登入連線沒有回應。", true);
       }
     }, 4000);
     sendProbe(pending);
@@ -92,15 +86,12 @@ function createLedgerLoginRecovery(host, sendProbe) {
   view.addEventListener("focus", checkWake);
   view.addEventListener("online", probe);
   view.addEventListener("pageshow", onPageShow);
-  if (lastReload() && now() - lastReload() < 30000) {
-    show("登入頁已重新連線，請輸入密碼。");
-    statusTimer = view.setTimeout(dismiss, 4500);
-  }
   return {
     acknowledge(nonce) {
       if (!pending || nonce !== pending) return;
       pending = null;
       view.clearTimeout(probeTimer);
+      probeTimer = null;
       dismiss();
     },
     dispose() {

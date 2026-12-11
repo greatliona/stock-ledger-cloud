@@ -144,12 +144,20 @@ st.set_page_config(
 def render_host_style():
     # The first delta of every full run also retires any stale login UI.
     # Keep the original public wallpaper and toolbar untouched.
-    hide_login = '''<style>
+    login_style = '''<style>
 .st-key-ledger-login {
   visibility: hidden !important; opacity: 0 !important;
   pointer-events: none !important; transition: none !important; animation: none !important;
 }
-</style>''' if st.session_state.get("password_ok") else ""
+</style>''' if st.session_state.get("password_ok") else '''<style>
+/* Streamlit may mark the password widget stale during a connection probe or
+   while checking the password. Keep it visible until authentication succeeds. */
+[data-stale="true"]:has(.st-key-ledger-login),
+.st-key-ledger-login[data-stale="true"],
+.st-key-ledger-login [data-stale="true"] {
+  opacity: 1 !important; transition: none !important; animation: none !important;
+}
+</style>'''
     st.markdown('''<style>
 html:not([data-ledger-toolbar-open]) [data-testid="stHeader"] {
   visibility: hidden !important; pointer-events: none !important;
@@ -161,15 +169,6 @@ html:not([data-ledger-toolbar-open]) [data-testid="stHeader"] {
   visibility: hidden !important; opacity: 0 !important;
   background: transparent !important; animation: none !important;
   transition: none !important; pointer-events: none !important;
-}
-/* Stale login widgets must disappear immediately, not fade through a grey
-   placeholder. This is scoped to the password container, never the ledger. */
-[data-stale="true"] .st-key-ledger-login,
-.st-key-ledger-login[data-stale="true"],
-.st-key-ledger-login:has([data-stale="true"]),
-.st-key-ledger-login [data-stale="true"] {
-  visibility: hidden !important; opacity: 0 !important;
-  pointer-events: none !important; transition: none !important; animation: none !important;
 }
 /* Both BaseWeb and newer native Streamlit input structures. Clear every
    nested surface first, then tint exactly the outer input wrapper once. */
@@ -193,7 +192,7 @@ html[data-stock-ledger-theme="redfish"] [data-testid="stTextInput"] :is([data-ba
 @media (prefers-reduced-motion: reduce) {
   html[data-stock-ledger-theme="redfish"] [data-testid="stTextInput"] :is([data-baseweb="input"], [data-testid="stTextInputRootElement"]) { transition: none !important; }
 }
-</style>''' + hide_login, unsafe_allow_html=True)
+</style>''' + login_style, unsafe_allow_html=True)
 
 
 render_host_style()
@@ -237,9 +236,9 @@ def render_ledger():
 if check_password():
     # Keep the component input byte-identical across quote-triggered reruns.
     # Rebuild on a release change, not on every price refresh.
-    if st.session_state.get("ledger_page_version") != "L1.6.1":
+    if st.session_state.get("ledger_page_version") != "L1.6.2":
         st.session_state["ledger_html"] = build_page()
-        st.session_state["ledger_page_version"] = "L1.6.1"
+        st.session_state["ledger_page_version"] = "L1.6.2"
     # Keep the mounted ledger visible while its read-only quote request runs.
     # Streamlit normally dims stale components during a rerun.
     st.markdown("""<style>

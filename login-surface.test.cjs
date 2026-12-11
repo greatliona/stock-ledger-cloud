@@ -16,9 +16,9 @@ for(const source of [python,bridge]) {
   assert.match(source,/prefers-reduced-motion: reduce/);
 }
 assert(python.indexOf('stTextInputRootElement')<python.indexOf('if check_password():'),'login style must be emitted before password widget');
-assert.match(python,/\[data-stale="true"\] \.st-key-ledger-login,[^}]*visibility: hidden !important; opacity: 0 !important;/);
+assert.match(python,/\[data-stale="true"\]:has\(\.st-key-ledger-login\),[^}]*opacity: 1 !important;/);
 assert.match(python,/\.st-key-ledger-login \{\s+visibility: hidden !important; opacity: 0 !important;/);
-assert.match(python,/\.st-key-ledger-login:has\(\[data-stale="true"\]\)/);
+assert.doesNotMatch(python,/\[data-stale="true"\][^{}]*\.st-key-ledger-login[^{}]*\{[^}]*visibility: hidden/);
 assert.match(python,/key="ledger_login_password", on_change=submit_password/);
 assert.match(python,/key = "ledger-background-preload"/);
 assert.match(python,/loginProbeAck=ack, height=0, key=key/);

@@ -39,6 +39,8 @@ app.session_state["ready"] = False
 app.run()
 assert not app.exception
 assert len(app.text_input) == 1 and not app.text_input[0].proto.disabled
+assert '[data-stale="true"]:has(.st-key-ledger-login)' in app.markdown[0].value
+assert ".st-key-ledger-login {" not in app.markdown[0].value
 assert [child.type for child in app.main] == ["main", "markdown", "flex_container", "text_input", "markdown"], [child.type for child in app.main]
 app.session_state["ready"] = True
 app.run()
@@ -46,6 +48,7 @@ assert not app.text_input[0].proto.disabled
 app.text_input[0].set_value("incorrect").run()
 assert not app.exception and app.error[0].value == "密碼不正確"
 assert len(app.text_input) == 1
+assert '[data-stale="true"]:has(.st-key-ledger-login)' in app.markdown[0].value
 assert not any(m.value == "SYNTHETIC LEDGER" for m in app.markdown)
 runs_before = app.session_state["runs"]
 app.text_input[0].set_value("test-only").run()
@@ -54,6 +57,7 @@ assert app.session_state["password_ok"] is True
 assert len(app.text_input) == 0 and len(app.error) == 0
 assert app.session_state["runs"] == runs_before + 1, "success must not perform an intermediate redraw/rerun"
 assert ".st-key-ledger-login {" in app.markdown[0].value
+assert '[data-stale="true"]:has(.st-key-ledger-login)' not in app.markdown[0].value
 assert [m.value for m in app.markdown[1:]] == ["SYNTHETIC LEDGER"]
 app.run()
 assert len(app.text_input) == 0 and [m.value for m in app.markdown[1:]] == ["SYNTHETIC LEDGER"]
