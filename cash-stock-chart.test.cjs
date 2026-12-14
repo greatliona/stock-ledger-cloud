@@ -3,7 +3,7 @@ const source=fs.readFileSync(__dirname+'/app.js','utf8'),html=fs.readFileSync(__
 const modes=[...html.matchAll(/data-asset-chart="([^"]+)"/g)].map(m=>m[1]);
 assert.deepEqual(modes,['combined','cash','stock','crypto','fund','usStock','cashStock']);
 const state={holdings:[{id:'a',symbol:'TEST',shares:1000,avgCost:850,currentPrice:920}],usHoldings:[],funds:[{cost:2000,currentValue:9000000}],cryptoContracts:[],cash:120000,usdTwdRate:32,usCashUsd:500,cryptoCashUsdt:500,
-  history:[{date:'2026-11-30',cash:180000,cashRecorded:true,stockTotal:123456,fundTotal:9000000}],
+  history:[{date:'2026-11-30',cash:180000,cashRecorded:true,stockTotal:930000,fundTotal:9000000}],
   dailyPriceHistory:[{date:'2026-11-30',prices:{'["tw","a","TEST"]':{price:930}}}]};
 const colors={cashFill:'#fee2e2',cashLine:'#f87171',stockFill:'#ffedd5',stockLine:'#fb923c',fundFill:'#dcfce7',fundLine:'#4ade80',cryptoFill:'#fff2b8',cryptoLine:'#ffcc00',usStockFill:'#bfdbfe',usStockLine:'#6ea8fe'};
 const names=['cash','stockTotal'].map(chartValue=>({dataset:{chartValue}}));
@@ -27,18 +27,18 @@ state.holdings = [{id:'replacement',symbol:'NEW',shares:1000,avgCost:900,current
 let change = scope.getPieDailyChange('cashStock',now);
 assert.equal(change.basis,1080000,'use same-date cash + TW settlement, not unrelated assets');
 assert.equal(change.amount,-40000,'compare all holdings even after buys and sells');
-assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$40.0K -3.7%（總額）');
-assert.match(scope.categoryDailyChangeContent('cashStock',now).title,/改比 2026-11-30 結帳淨額（含台幣現金）：\$1,040,000 − \$1,080,000/);
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$40.0K -3.7%');
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).title,'');
 assert.doesNotMatch(scope.categoryDailyChangeContent('pie-stock',now).title,/負值部位/,'only explain the net/positive difference when it occurs');
-assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$40.0K -3.7%（結帳總額）','stock pie gets the same settlement fallback');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$40.0K -3.7%','stock pie gets the same settlement fallback');
 state.holdings.push({id:'negative',symbol:'SHORT',shares:1000,avgCost:10,currentPrice:120,side:'short'});
 assert.equal(scope.getPieChartTotals().stock,1040000,'allocation still shows its positive slices only');
 assert.equal(scope.getPieDailyChange('stock',now).current,940000,'compare net to net, not positive slices to net history');
-assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$140.0K -12.96%（結帳總額）');
+assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL -$140.0K -12.96%');
 assert.match(scope.categoryDailyChangeContent('pie-stock',now).title,/圓餅總額未計負值部位/);
 state.holdings.pop();
 state.cash = 160000;
-assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$0.0K +0%（總額）','moving cash to a new position alone is not a loss');
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$0.0K +0%','moving cash to a new position alone is not a loss');
 state.cash = 120000;
 const savedHistory = state.history;
 state.history = [
@@ -56,11 +56,11 @@ state.history = state.history.filter(item => !['2026-11-28','2026-11-25'].includ
 assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL —','no full history means no fabricated zero baseline');
 assert.equal(scope.categoryDailyChangeContent('pie-stock',now).text,'DPnL —','same missing full baseline for the stock pie');
 state.history.push({date:'2026-11-30',cash:0,cashRecorded:true,stockTotal:0});
-assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$1040.0K —（總額）','zero baseline supports an amount but not a nonzero percentage');
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL +$1040.0K —','zero baseline supports an amount but not a nonzero percentage');
 state.history = savedHistory;
 state.holdings = oldHoldings;
-baseline.stockTotal = 123456;
-assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$70.0K -6.31%','complete data retains original per-position calculation');
+baseline.stockTotal = 930000;
+assert.equal(scope.categoryDailyChangeContent('cashStock',now).text,'DPnL -$70.0K -6.31%','complete data uses settlement too');
 const history=[{date:'2026-11-29',stockTotal:900000,cash:200000,cashRecorded:true,fundTotal:9000000},{date:'2026-11-30',stockTotal:1000000,cash:0,cashRecorded:true,cryptoTotal:8000000}];
 scope.getChartHistoryWithLivePoint=()=>history;
 const calls={fills:[],bands:[],lines:[],rects:[],labels:[]};

@@ -3,7 +3,7 @@ const source = fs.readFileSync(__dirname + '/app.js', 'utf8');
 const now = new Date('2026-12-09T02:01:27Z');
 const fund = {id:'f1', name:'測試基金', cost:172000, currentValue:350386};
 const state = {funds:[fund], holdings:[], usHoldings:[], cryptoContracts:[], cash:1000, usCashUsd:0, cryptoCashUsdt:0, usdTwdRate:32,
-  history:[{date:'2026-12-08', cash:1000, cashRecorded:true, usCashUsd:0, cryptoCashUsdt:0, fundValues:{f1:349000}}], dailyPriceHistory:[]};
+  history:[{date:'2026-12-08', fundTotal:349000, total:350000, cash:1000, cashRecorded:true, usCashUsd:0, cryptoCashUsdt:0, fundValues:{f1:349000}}], dailyPriceHistory:[]};
 const ctx = vm.createContext({state, crypto:require('node:crypto').webcrypto});
 vm.runInContext('const LEGACY_PURCHASE_DATE="2026-09-05";\n' + source.match(/^function \w+\([^]*?^}/gm).join('\n'), ctx);
 const key = ctx.dailyPriceKey('fund', fund);
@@ -15,7 +15,7 @@ assert.equal(change().amount, 1386, 'cost correction does not invalidate previou
 assert.equal(change().basis, 349000);
 assert.match(fundDaily().text, /^DPnL \+\$1\.3K /);
 assert.equal(fundDaily().text, ctx.dailyChangeContent('fund', fund, now).text);
-assert.equal(fundDaily().text, ctx.categoryDailyChangeContent('all', now).text);
+assert.equal(ctx.getCategoryDailyChange('all', now).amount,1386);
 assert.equal(ctx.getPieDailyChange('category', now).amount, 1386);
 fund.dailyFlow = {date:'2026-12-09', amount:5000}; // Left behind by L1.5.109.
 fund.currentValue += 5000;
@@ -31,9 +31,10 @@ assert.equal(ctx.getDailyChange('fund', fund, nextDay).amount, 0);
 state.dailyPriceHistory = [];
 assert.equal(change().amount, 6386, 'old settlement valuation works with no cost or observation');
 state.history[0].fundTotal = 400000;
+state.history[0].total = 401000;
 state.funds.push({id:'new', cost:50000, currentValue:60000});
 assert.equal(ctx.getCategoryDailyChange('fund', now).amount, 15386, 'category compares the two full totals when a fund is added or removed');
-assert.equal(ctx.getCategoryDailyChange('fund', now).partial, false);
+assert.doesNotMatch(fundDaily().text,/部分/);
 assert.equal(ctx.getPieDailyChange('category', now).amount, 15386);
 state.history[0].fundValues.f1 = 0;
 assert.equal(change().amount, 355386);

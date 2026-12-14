@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stock Ledger!</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=L1.6.2" />
-    <link rel="stylesheet" href="styles.css?v=L1.6.2" />
+    <link rel="icon" type="image/png" href="favicon.png?v=L1.6.3" />
+    <link rel="stylesheet" href="styles.css?v=L1.6.3" />
   </head>
   <body>
     <main class="app-shell">
@@ -14,7 +14,7 @@
           <p class="eyebrow">Portfolio Ledger！</p>
           <div class="title-line">
             <h1>Stock Ledger!</h1>
-            <span class="app-version">L1.6.2</span>
+            <span class="app-version">L1.6.3</span>
           </div>
         </div>
         <select id="themeSelect" class="theme-toggle" aria-label="外觀主題">
@@ -64,6 +64,7 @@
         <article class="summary-card">
           <span>台灣股市總和</span>
           <strong id="stockTotal">$0</strong>
+          <small class="category-daily-change daily-change daily-neutral" data-category-daily="tw">DPnL —</small>
         </article>
         <article class="summary-card">
           <span>美國股市總成本</span>
@@ -79,6 +80,7 @@
         <article class="summary-card">
           <span>美國股市總和</span>
           <strong id="usStockTotal">$0</strong>
+          <small class="category-daily-change daily-change daily-neutral" data-category-daily="us">DPnL —</small>
         </article>
         <article class="summary-card">
           <span>基金總成本</span>
@@ -94,6 +96,7 @@
         <article class="summary-card">
           <span>基金總和</span>
           <strong id="fundTotal">$0</strong>
+          <small class="category-daily-change daily-change daily-neutral" data-category-daily="fund">DPnL —</small>
         </article>
         <article class="summary-card">
           <span>加密總投入</span>
@@ -109,6 +112,7 @@
         <article class="summary-card">
           <span>加密總和</span>
           <strong id="cryptoTotal">$0</strong>
+          <small class="category-daily-change daily-change daily-neutral" data-category-daily="crypto">DPnL —</small>
         </article>
       </section>
 
@@ -524,6 +528,6 @@
     </template>
 
     <script src="xlsx.mini.min.js?v=0.20.3"></script>
-    <script src="app.js?v=L1.6.2"></script>
+    <script src="app.js?v=L1.6.3"></script>
   </body>
 </html>

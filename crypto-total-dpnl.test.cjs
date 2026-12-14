@@ -20,7 +20,7 @@ context.todayISO = () => "2026-12-06";
 
 assert.equal(context.getPortfolioTotals().cryptoTotal,1058618);
 assert.equal(context.getPieChartTotals().crypto,1058618);
-assert.equal(context.getCategoryDailyChange("crypto",now).available,false,"no open trades has no per-position DPnL");
+assert.equal(context.getCategoryDailyChange("crypto",now).amount,-271382,"category includes idle cash after closing all positions");
 assert.equal(context.getCryptoTotalDailyChange(now).amount,-271382);
 assert.equal(context.getCryptoTotalDailyChange(now).basis,1330000);
 context.renderCategoryDailyChanges(now);
@@ -38,7 +38,7 @@ state.history = [{date:"2026-12-05",cryptoTotal:0,cryptoTotalRecorded:false}, {d
 context.renderCategoryDailyChanges(now);
 assert.equal(line.textContent,"總額變動 -$141.3K -11.78%（較 2026-12-04）");
 assert.equal(line.textContent,pie.textContent);
-assert.match(pie.dataset.dailyDetail,/2026-12-04 加密結帳總額/);
+assert.match(pie.dataset.dailyDetail,/2026-12-04 結帳總額/);
 
 state.history = [{date:"2026-12-05",cryptoTotal:0,cryptoTotalRecorded:true}];
 context.renderCategoryDailyChanges(now);

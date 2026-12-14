@@ -3,7 +3,7 @@ const source=fs.readFileSync(__dirname+'/app.js','utf8');
 const now=new Date('2026-11-23T02:00:00Z');
 const state={cash:120000,usdTwdRate:32,usCashUsd:500,cryptoCashUsdt:500,
   holdings:[{id:'a',symbol:'A',shares:1000,avgCost:850,currentPrice:920}],usHoldings:[],funds:[],cryptoContracts:[],
-  history:[{date:'2026-11-21',cash:999999,cashRecorded:true},{date:'2026-11-22',cash:180000,cashRecorded:true}],
+  history:[{date:'2026-11-21',cash:999999,cashRecorded:true},{date:'2026-11-22',cash:180000,cashRecorded:true,stockTotal:930000,total:1142000}],
   dailyPriceHistory:[{date:'2026-11-22',prices:{'["tw","a","A"]':{price:930}}}]};
 const cashNode={dataset:{categoryDaily:'cash'}},twNode={dataset:{categoryDaily:'tw'}};
 const scope=vm.createContext({state,document:{querySelectorAll:()=>[cashNode,twNode]}});
@@ -20,7 +20,7 @@ state.cash=200000;state.usCashUsd=99999;state.cryptoCashUsdt=99999;
 assert.equal(scope.categoryDailyChangeContent('cash',now).text,'DPnL +$20.0K +11.11%');
 assert.match(scope.categoryDailyChangeContent('cash',now).className,/gain/);
 assert.equal(JSON.stringify(scope.getCategoryDailyChange('tw',now)),stockBefore,'cash does not change TW line DPnL');
-assert.equal(JSON.stringify(scope.getCategoryDailyChange('all',now)),allBefore,'cash movements do not alter portfolio trading DPnL');
+assert.notEqual(JSON.stringify(scope.getCategoryDailyChange('all',now)),allBefore,'asset total includes cash');
 assert.equal(scope.getPortfolioTotals().stockTotal,920000,'stock line total excludes cash');
 assert.equal(scope.getPieChartTotals().stock,1120000,'stock pie continues to include TWD cash');
 state.holdings[0].currentPrice=950;

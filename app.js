@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.6.2", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.6.3", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -1123,6 +1123,7 @@ els.historyList.addEventListener("click", (event) => {
     record.usStockTotal = usStockTotal;
     record.usStockMarketValue = usStockTotal - toNumber(record.usCashTwd);
     record.fundTotal = fundTotal;
+    record.stockTotalRecorded = record.usStockTotalRecorded = record.fundTotalRecorded = record.totalRecorded = true;
     record.cash = cash;
     record.cashRecorded = cashInputValue !== "";
     record.stockCost = stockCost;
@@ -4303,38 +4304,37 @@ function getDailyChange(market, item, now = new Date()) {
 }
 
 function getCategoryDailyChange(market, now = new Date()) {
-  if (market === "all") {
-    // Use the same unrounded DPnL shown by each category.
-    const categories = ["tw", "us", "fund", "crypto"].map(key => getCategoryDailyChange(key, now));
-    const amount = categories.reduce((sum, item) => sum + item.amount, 0);
-    const basis = categories.reduce((sum, item) => sum + item.basis, 0);
-    const missing = categories.flatMap(item => item.missing);
-    return {available:categories.some(item => item.available), amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null,
-      count:categories.reduce((sum, item) => sum + item.count, 0),
-      compared:categories.reduce((sum, item) => sum + item.compared, 0), missing, partial:missing.length > 0};
+  if (market === "cash") return getCashDailyChange(now);
+  if (market === "crypto" || market === "cryptoTotal") return getCryptoTotalDailyChange(now);
+  const date = previousPriceDate(dailyPriceDate(now));
+  const totals = getPortfolioTotals();
+  if (market === "cashStock") return getCashStockSettlementChange(date, totals.cashStockTotal);
+  const usd = ["us", "usPie", "all"].includes(market);
+  if ((usd && (state.usHoldings.length || state.usCashUsd) && !(state.usdTwdRate > 0))
+      || (market === "all" && !canValueCryptoTotal())) {
+    return {available:false, date, reason:"缺少有效台幣匯率"};
   }
-  if (market === "fund") {
-    const date = previousPriceDate(dailyPriceDate(now));
-    const basis = state.history?.find(item => item.date === date)?.fundTotal;
-    const current = state.funds.reduce((sum, item) => sum + item.currentValue, 0);
-    if (Number.isFinite(basis) && basis >= 0 && Number.isFinite(current) && (basis > 0 || state.funds.length > 0)) {
-      const amount = current - basis;
-      return {available:true, amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null,
-        count:1, compared:1, missing:[], partial:false};
-    }
+  // Compare like-for-like balances, including positions no longer held.
+  const field = {tw:"stockTotal", us:"usStockTotal", usPie:"usStockTotal", fund:"fundTotal", all:"total"}[market];
+  const balance = row => {
+    const value = row[field];
+    if (!Number.isFinite(value)) return null;
+    // The US allocation excludes positive cash but retains USD debt.
+    return market === "usPie" ? value - Math.max(0, toNumber(row.usCashTwd)) : value;
+  };
+  const current = market === "all" ? totals.value : balance(totals);
+  let basis, comparisonDate;
+  for (const row of state.history || []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || row.date > date || (comparisonDate && row.date <= comparisonDate)) continue;
+    const value = balance(row);
+    if (value === null || row[field + "Recorded"] === false) continue;
+    basis = value;
+    comparisonDate = row.date;
   }
-  const holdings = {tw:state.holdings, us:state.usHoldings, fund:state.funds, crypto:state.cryptoContracts}[market] || [];
-  const items = holdings.filter(item => market === "fund" || (market === "crypto" ? item.quantity : item.shares) > 0);
-  const valid = [], missing = [];
-  for (const item of items) {
-    const change = getDailyChange(market, item, now);
-    if (change.available && Number.isFinite(change.amount) && Number.isFinite(change.basis) && (market === "fund" || change.basis > 0)) valid.push(change);
-    else missing.push({name:item.name || item.symbol || "未命名", reason:change.reason || "缺少可比較資料"});
-  }
-  const amount = valid.reduce((sum, item) => sum + item.amount, 0);
-  const basis = valid.reduce((sum, item) => sum + item.basis, 0);
-  return {available:valid.length > 0, amount, basis, pct:basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null,
-    count:items.length, compared:valid.length, missing, partial:missing.length > 0};
+  if (!comparisonDate || !Number.isFinite(current)) return {available:false, date, reason:"缺少可比較的結帳總額"};
+  const amount = current - basis;
+  const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
+  return {available:true, date, comparisonDate, current, amount, basis, pct};
 }
 
 function getCashDailyChange(now = new Date()) {
@@ -4349,21 +4349,7 @@ function getCashDailyChange(now = new Date()) {
   return {available:true, date, amount, basis:previous.cash, pct};
 }
 
-function getCurrencyCashDailyChange(currency, now = new Date()) {
-  const date = previousPriceDate(dailyPriceDate(now));
-  const previous = (state.history || []).find(item => item.date === date);
-  const field = currency === "USDT" ? "cryptoCashUsdt" : "usCashUsd";
-  const missing = reason => ({available:false, date, reason});
-  const validBalance = value => Number.isFinite(value) && (currency === "USD" || value >= 0);
-  if (!previous || !validBalance(previous[field])) return missing(`缺少前一日 ${currency} 現金紀錄`);
-  if (state[field] === 0 && previous[field] === 0) return {available:true, date, amount:0, basis:0};
-  if (!validBalance(state[field]) || !Number.isFinite(state.usdTwdRate) || state.usdTwdRate <= 0) return missing(`${currency} 現金或台幣匯率無效`);
-  // Use the same current FX as the position DPnL, not a different settlement FX.
-  return {available:true, date, amount:(state[field] - previous[field]) * state.usdTwdRate,
-    basis:previous[field] * state.usdTwdRate};
-}
-
-function getCashStockSettlementChange(date, current, reason) {
+function getCashStockSettlementChange(date, current) {
   if (!Number.isFinite(current) || !Number.isFinite(state.cash) || state.cash < 0) {
     return {available:false, date, reason:"目前現金＋台股總額或台幣現金無效"};
   }
@@ -4371,16 +4357,16 @@ function getCashStockSettlementChange(date, current, reason) {
   for (const item of state.history || []) {
     if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date > date ||
         (previous && item.date <= previous.date) || !hasRecordedCash(item) ||
-        !Number.isFinite(item.cash) || item.cash < 0 || !Number.isFinite(item.stockTotal) ||
+        !Number.isFinite(item.cash) || item.cash < 0 || item.stockTotalRecorded === false || !Number.isFinite(item.stockTotal) ||
         !Number.isFinite(item.cash + item.stockTotal)) continue;
     previous = item;
   }
-  if (!previous) return {available:false, date, reason:reason + "。也沒有可比較的現金＋台股總額紀錄。"};
+  if (!previous) return {available:false, date, reason:"沒有可比較的現金＋台股總額紀錄。"};
   const basis = getAssetChartValue(previous, "cashStock");
   const amount = current - basis;
   if (!Number.isFinite(amount)) return {available:false, date, reason:"現金＋台股總額差異無效"};
   const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
-  return {available:true, date, comparisonDate:previous.date, current, amount, basis, pct, reason, settlement:true};
+  return {available:true, date, comparisonDate:previous.date, current, amount, basis, pct};
 }
 
 function canValueCryptoTotal() {
@@ -4417,98 +4403,25 @@ function getCryptoTotalDailyChange(now = new Date()) {
 }
 
 function getPieDailyChange(kind, now = new Date()) {
-  if (kind === "crypto") return getCryptoTotalDailyChange(now);
-  const date = previousPriceDate(dailyPriceDate(now));
-  const positionPart = (market, label) => {
-    const change = getCategoryDailyChange(market, now);
-    return {...change, label, available:change.count === 0 || change.available};
-  };
-  const cashPart = () => ({...getCashDailyChange(now), label:"台幣現金"});
-  const currencyPart = currency => ({...getCurrencyCashDailyChange(currency, now), label:currency + " 現金"});
-  let parts;
-  if (kind === "stock" || kind === "cashStock") parts = [positionPart("tw", "台股"), cashPart()];
-  else if (kind === "usStock") parts = [positionPart("us", "美股")];
-  else if (kind === "category") parts = [positionPart("tw", "台股"), positionPart("us", "美股"),
-    positionPart("fund", "基金"), positionPart("crypto", "加密合約"), cashPart(), currencyPart("USD"), currencyPart("USDT")];
-  else return {available:false, date, reason:"未知圓餅圖範圍"};
-  const missing = parts.filter(part => !part.available || part.partial);
-  // Empty positions and unchanged zero cash balances must not create a
-  // misleading +0.0K subtotal when nothing with exposure was comparable.
-  const compared = parts.filter(part => part.available &&
-    (part.compared > 0 || (part.count === undefined && (part.basis !== 0 || part.amount !== 0))));
-  const reason = missing.length ? "缺少完整分項比較基準：" + missing.map(part =>
-    part.label + "（" + (part.reason || part.missing?.map(item => item.name + "：" + item.reason).join("；") || "部分標的缺少昨價") + "）").join("；") : "";
-  const partial = missing.length > 0;
-  // A newly opened or replaced position can lack an individual prior price.
-  // Compare net to net, not the allocation pie's positive-only subtotal
-  // against a history entry that only stores the net settlement value.
-  if (partial && (kind === "cashStock" || kind === "stock")) {
-    return getCashStockSettlementChange(date, getPortfolioTotals().cashStockTotal, reason);
-  }
-  if (partial && (kind !== "category" || !compared.length)) return {available:false, date, parts, reason};
-  // US DPnL remains holdings-only. A change to USD cash is not price P&L
-  // and does not affect its denominator.
-  const current = kind === "cashStock" ? getPortfolioTotals().cashStockTotal
-    : kind === "usStock" ? getUsStockPieHoldingTotal() : getPieChartTotals()[kind];
-  if (!Number.isFinite(current) || current < 0) return {available:false, date, parts, reason:"目前圓餅總額無效"};
-  // Reconcile exactly to the displayed components before formatting/truncation.
-  // Never mix per-position last prices with an independent settlement total.
-  const amount = (partial ? compared : parts).reduce((sum, part) => sum + part.amount, 0);
-  // The full current pie total is not a valid denominator for a partial sum.
-  if (partial) return {available:true, date, current, amount, pct:null, partial:true, parts:compared, reason};
-  const basis = current - amount;
-  const pct = basis > 0 ? amount / basis * 100 : amount === 0 ? 0 : null;
-  return {available:true, date, current, amount, basis, pct, parts};
-}
-
-function pieDailyChangeContent(kind, now = new Date()) {
-  const change = getPieDailyChange(kind, now);
-  const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
-  const className = "category-daily-change daily-change " + tone;
-  if (change.settlement || (kind === "crypto" && change.available && change.comparisonDate !== change.date)) {
-    const previousDay = change.comparisonDate === change.date;
-    const pct = change.pct === null ? "—" : signedPercent(change.pct, 2);
-    const label = kind === "stock" ? "結帳總額" : "總額";
-    const text = previousDay ? `DPnL ${dailyChangeMoney(change.amount)} ${pct}（${label}）`
-      : `總額變動 ${dailyChangeMoney(change.amount)} ${pct}（較 ${change.comparisonDate}）`;
-    const scope = kind === "crypto" ? "加密結帳總額（合約＋USDT）" : "結帳淨額（含台幣現金）";
-    const title = `改比 ${change.comparisonDate} ${scope}：${money(change.current)} − ${money(change.basis)}。`
-      + (kind === "stock" && change.current !== getPieChartTotals().stock ? "\n圓餅總額未計負值部位。" : "")
-      + (change.pct === null ? "\n基期不為正，無法計算百分比。" : "");
-    return {text, title, className};
-  }
-  const text = change.available
-    ? `DPnL ${dailyChangeMoney(change.amount)}${change.partial ? "（部分）" : " " + (change.pct === null ? "—" : signedPercent(change.pct, 2))}`
-    : "DPnL —";
-  const title = change.partial
-    ? "已計入：" + change.parts.map(part => part.label + " " + signedMoney(part.amount)).join("；") + "。\n" + change.reason
-    : !change.available ? `${change.date}：${change.reason}`
-    : change.pct === null ? "基期不為正，無法計算百分比。" : "";
-  return {text, title, className};
+  const market = {stock:"cashStock", cashStock:"cashStock", usStock:"usPie", category:"all", crypto:"crypto"}[kind];
+  return getCategoryDailyChange(market, now);
 }
 
 function categoryDailyChangeContent(market, now = new Date()) {
-  if (market.startsWith("pie-")) return pieDailyChangeContent(market.slice(4), now);
-  if (market === "cashStock") return pieDailyChangeContent("cashStock", now);
-  if (market === "cryptoTotal") return pieDailyChangeContent("crypto", now);
-  if (market === "cash") {
-    const change = getCashDailyChange(now);
-    const text = change.available ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}` : "DPnL —";
-    const title = !change.available ? `${change.date}：${change.reason}`
-      : change.pct === null ? "昨日現金為零，無法計算百分比。" : "";
-    const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
-    return {text, title, className:"category-daily-change daily-change " + tone};
-  }
-  const change = getCategoryDailyChange(market, now);
-  const text = change.available
-    ? `DPnL ${dailyChangeMoney(change.amount)} ${change.pct === null ? "—" : signedPercent(change.pct, 2)}${change.partial ? "（部分）" : ""}`
-    : "DPnL —";
-  const title = change.missing.length
-    ? `已比較 ${change.compared}/${change.count} 筆（${previousPriceDate(dailyPriceDate(now))}）。\n未計入：\n`
-      + change.missing.map(item => item.name + "：" + item.reason).join("\n")
-    : !change.available ? "目前無持倉可比較。" : "";
+  const pie = market.startsWith("pie-");
+  const change = pie ? getPieDailyChange(market.slice(4), now) : getCategoryDailyChange(market, now);
   const tone = change.available && change.amount !== 0 ? (change.amount > 0 ? "gain" : "loss") : "daily-neutral";
-  return {text, title, className:"category-daily-change daily-change " + tone};
+  const className = "category-daily-change daily-change " + tone;
+  if (!change.available) return {text:"DPnL —", title:change.date + "：" + change.reason, className};
+  const older = change.comparisonDate && change.comparisonDate !== change.date;
+  const pct = change.pct === null ? "—" : signedPercent(change.pct, 2);
+  const text = (older ? "總額變動 " : "DPnL ") + dailyChangeMoney(change.amount) + " " + pct
+    + (older ? "（較 " + change.comparisonDate + "）" : "");
+  const notes = [];
+  if (older) notes.push("改比 " + change.comparisonDate + " 結帳總額：" + money(change.current) + " − " + money(change.basis) + "。");
+  if (pie && change.current !== getPieChartTotals()[market.slice(4)]) notes.push("圓餅總額未計負值部位，DPnL 按淨額比較。");
+  if (change.pct === null) notes.push("基期不為正，無法計算百分比。");
+  return {text, title:notes.join("\n"), className};
 }
 
 function renderCategoryDailyChanges(now = new Date()) {
@@ -5019,8 +4932,14 @@ function migrateState(value) {
       const cashRecorded = Boolean(item.cashRecorded) || (String(item.date || "") >= "2026-07-15" && rawCash > 0);
       const cash = cashRecorded ? rawCash : 0;
       const cost = stockCost + usStockCost + fundCost + cryptoCost;
+      const recorded = field => item[field + "Recorded"] !== false && toOptionalNumber(item[field]) !== null;
       return {
         date: String(item.date || todayISO()),
+        stockTotalRecorded: recorded("stockTotal"),
+        usStockTotalRecorded: recorded("usStockTotal"),
+        fundTotalRecorded: recorded("fundTotal"),
+        totalRecorded: item.totalRecorded !== false && (recorded("total") ||
+          (recorded("stockTotal") && recorded("usStockTotal") && recorded("fundTotal") && hasRecordedCryptoTotal(item) && cashRecorded)),
         total: stockTotal + usStockTotal + fundTotal + cryptoTotal + cash,
         stockTotal,
         usStockTotal,
