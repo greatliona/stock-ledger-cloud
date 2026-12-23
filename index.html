@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stock Ledger!</title>
-    <link rel="icon" type="image/png" href="favicon.png?v=L1.6.3" />
-    <link rel="stylesheet" href="styles.css?v=L1.6.3" />
+    <link rel="icon" type="image/png" href="favicon.png?v=L1.6.4" />
+    <link rel="stylesheet" href="styles.css?v=L1.6.4" />
   </head>
   <body>
     <main class="app-shell">
@@ -14,7 +14,7 @@
           <p class="eyebrow">Portfolio Ledger！</p>
           <div class="title-line">
             <h1>Stock Ledger!</h1>
-            <span class="app-version">L1.6.3</span>
+            <span class="app-version">L1.6.4</span>
           </div>
         </div>
         <select id="themeSelect" class="theme-toggle" aria-label="外觀主題">
@@ -239,7 +239,11 @@
           <form id="cryptoForm" class="crypto-form">
             <label>
               合約
-              <input id="cryptoNameInput" autocomplete="off" placeholder="BTCUSDT" required />
+              <input id="cryptoNameInput" list="cryptoContractOptions" autocomplete="off" placeholder="BTCUSDT" required />
+              <datalist id="cryptoContractOptions">
+                <option value="BTCUSDT"></option>
+                <option value="ETHUSDT"></option>
+              </datalist>
             </label>
             <label>
               合約倍數
@@ -528,6 +532,6 @@
     </template>
 
     <script src="xlsx.mini.min.js?v=0.20.3"></script>
-    <script src="app.js?v=L1.6.3"></script>
+    <script src="app.js?v=L1.6.4"></script>
   </body>
 </html>
