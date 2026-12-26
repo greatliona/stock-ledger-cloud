@@ -528,10 +528,29 @@ h2 {
 }
 
 .contract-picker {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
   display: grid;
   gap: 6px;
+}
+
+.contract-picker:focus-within { z-index: 20; }
+
+#cryptoNameInput {
+  min-width: 0;
+  padding-inline: 5px;
+  font-size: 12px;
+  font-size: clamp(10px, 14cqi, 14px);
+}
+
+#cryptoNameInput::placeholder {
+  font-size: 12px;
+  font-size: clamp(10px, 14cqi, 12px);
+}
+
+@media (max-width: 768px) {
+  #cryptoNameInput { font-size: 16px; }
 }
 
 #cryptoContractOptions {
