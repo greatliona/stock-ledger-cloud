@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.6.4", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.6.5", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -500,6 +500,45 @@ els.fundForm.addEventListener("submit", (event) => {
   els.fundForm.reset();
   els.fundName.focus();
 });
+
+function setupContractPicker(input, menu) {
+  if (!menu) return;
+  const options = Array.from(menu.children);
+  let active = -1;
+  function show(open, index = -1) {
+    active = index;
+    menu.hidden = !open;
+    input.setAttribute("aria-expanded", String(open));
+    options.forEach((item, i) => item.setAttribute("aria-selected", String(i === active)));
+    if (active < 0) input.removeAttribute("aria-activedescendant");
+    else input.setAttribute("aria-activedescendant", options[active].id);
+  }
+  function choose(item) {
+    input.value = item.textContent;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    show(false);
+  }
+  input.addEventListener("focus", () => show(true));
+  input.addEventListener("click", () => show(true));
+  input.addEventListener("blur", () => show(false));
+  input.addEventListener("input", () => show(!input.value));
+  input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      show(true, ((active < 0 && step < 0 ? 0 : active) + step + options.length) % options.length);
+    } else if (event.key === "Enter" && active >= 0) {
+      event.preventDefault();
+      choose(options[active]);
+    } else if (event.key === "Escape") show(false);
+  });
+  for (const item of options) {
+    item.addEventListener("pointerdown", (event) => event.preventDefault());
+    item.addEventListener("click", () => choose(item));
+  }
+}
+setupContractPicker(els.cryptoName, document.querySelector("#cryptoContractOptions"));
 
 els.cryptoForm.addEventListener("submit", (event) => {
   event.preventDefault();
