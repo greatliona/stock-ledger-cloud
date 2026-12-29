@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.6.8", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.6.9", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -121,7 +121,7 @@ window.addEventListener("message", event => {
   button.disabled = false;
   button.removeAttribute("aria-busy");
   if (event.data.error) {
-    document.querySelector("#usQuoteStatus").textContent = event.data.error + " · 後端 " + (event.data.backendSeconds ?? "?") + " 秒" + reloadTimeLabel();
+    document.querySelector("#usQuoteStatus").textContent = event.data.error + reloadTimeLabel();
     return;
   }
   if (event.data.quoteProtocol !== "futu-snapshot-v5") {
@@ -176,7 +176,7 @@ window.addEventListener("message", event => {
   const status = document.querySelector("#usQuoteStatus");
   status.textContent = (updatedSymbols.size ? [...updatedSymbols].join("、") + " 已更新" : "未更新任何價格") + (sessions.size ? " · " + [...sessions].join("／") : "")
     + (warnings.length ? " · 部分行情待確認" : "")
-    + (errors.length ? "\n" + errors.join("\n") + "\n後端 " + (event.data.backendSeconds ?? "?") + " 秒" : "") + reloadTimeLabel();
+    + (errors.length ? "\n" + errors.join("\n") : "") + reloadTimeLabel();
   // Keep diagnostics available on hover without filling the page with repeated text.
   status.title = (details + (errors.length ? " · " + errors.join("；") : "") + (warnings.length ? " · " + [...new Set(warnings)].join("；") : "")).replace(/^ · /, "");
 });

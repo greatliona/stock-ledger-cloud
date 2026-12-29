@@ -16,6 +16,9 @@ function run(extra, session = "夜盤", lastUpdated = "", failedSymbols = []) {
     quotes:{SOXL:{price:163.92,currency:"USD",time:"2026-10-06T02:05:49Z",timeKind:"trade",ageSeconds:1,checkedPeriods:["NORMAL","BEFORE","AFTER","OVERNIGHT"],session}},...extra}});
   return {price:vm.runInContext("state.usHoldings[0].currentPrice",context),text:status.textContent};
 }
+const partial = run({quoteProtocol:"futu-snapshot-v5",backendSeconds:1.41,errors:{EPP:"夜盤價格欄位為零"}}, "夜盤", "", ["EPP"]);
+assert(partial.text.startsWith("SOXL 已更新 · 夜盤\nEPP 未更新：夜盤價格欄位為零\n最近查詢時間 "));
+assert(run({error:"服務暫時無法使用",backendSeconds:1.41}).text.startsWith("服務暫時無法使用\n最近查詢時間 "));
 assert.equal(run({}).price,165.4);
 assert.equal(run({quoteProtocol:"futu-v1"}).price,165.4);
 assert.equal(run({quoteProtocol:"futu-tick-v2",quotes:{SOXL:{price:163.92,currency:"USD",time:"2026-10-06T02:05:49Z",session:"盤後"}}}).price,165.4);
