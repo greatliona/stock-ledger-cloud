@@ -59,7 +59,7 @@ function refreshUsPrices() {
   if (!symbols.length) { status.textContent = "目前沒有美股持倉。"; return; }
   if (symbols.length > 50) { status.textContent = "一次最多更新 50 個代號。"; return; }
   const id = crypto.randomUUID();
-  quoteDiagnostic = {version:"L1.6.6", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
+  quoteDiagnostic = {version:"L1.6.8", id, startedAt:new Date().toISOString(), stage:"sent", trace:[]};
   showQuoteDiagnostic();
   const button = document.querySelector("#reloadUsPrices");
   button.disabled = true;
@@ -76,7 +76,12 @@ function refreshUsPrices() {
     quoteDiagnostic.browserOnline = typeof navigator === "undefined" ? null : navigator.onLine;
     quoteDiagnostic.note = "未收到完成回覆；最後階段只是已知證據，不一定是根因。";
     showQuoteDiagnostic();
-    status.textContent = "查價逾時 · " + ({sent:"未收到頁面橋接確認",bridge:"已送出，但未收到後端確認（連線或服務狀態待查）",accepted:"後端已接收，但未收到完成回覆（需對照服務紀錄）"}[phase] || "階段未知") + " · 診斷 " + id.slice(0,8) + reloadTimeLabel();
+    const guidance = quoteDiagnostic.browserOnline === false
+      ? "瀏覽器顯示網路已中斷，請恢復網路連線後再查價。"
+      : phase === "accepted"
+        ? "查價服務未在時限內回覆，請稍後再查價。若持續逾時，請重新整理網頁後再試。"
+        : "可能因連線中斷，請重新整理網頁、重新登入後再查價。";
+    status.textContent = "查價逾時 · " + ({sent:"未收到頁面橋接確認",bridge:"未收到後端確認",accepted:"後端已接收"}[phase] || "階段未知") + "，" + guidance + reloadTimeLabel();
   }, 35000);
   pendingUsQuoteRequest = {id, holdings, timer};
   pendingUsQuoteRequestPhase = "sent";
@@ -99,7 +104,7 @@ window.addEventListener("message", event => {
     if (event.data.errors) quoteDiagnostic.errors = event.data.errors;
     if (quoteDiagnostic.timedOut && event.data.type === "ledger-us-quotes-result") {
       quoteDiagnostic.note = "逾時後收到完成回覆；未套用晚到價格。";
-      document.querySelector("#usQuoteStatus").textContent = "查詢曾逾時，現已收到後端回覆；未套用晚到價格。展開下方診斷明細。 · 診斷 " + quoteDiagnostic.id.slice(0,8) + reloadTimeLabel();
+      document.querySelector("#usQuoteStatus").textContent = "查詢曾逾時，現已收到後端回覆；未套用晚到價格。展開下方診斷明細。" + reloadTimeLabel();
     }
     showQuoteDiagnostic();
   }
@@ -116,7 +121,7 @@ window.addEventListener("message", event => {
   button.disabled = false;
   button.removeAttribute("aria-busy");
   if (event.data.error) {
-    document.querySelector("#usQuoteStatus").textContent = event.data.error + " · 診斷 " + pending.id.slice(0,8) + " · 後端 " + (event.data.backendSeconds ?? "?") + " 秒" + reloadTimeLabel();
+    document.querySelector("#usQuoteStatus").textContent = event.data.error + " · 後端 " + (event.data.backendSeconds ?? "?") + " 秒" + reloadTimeLabel();
     return;
   }
   if (event.data.quoteProtocol !== "futu-snapshot-v5") {
@@ -171,7 +176,7 @@ window.addEventListener("message", event => {
   const status = document.querySelector("#usQuoteStatus");
   status.textContent = (updatedSymbols.size ? [...updatedSymbols].join("、") + " 已更新" : "未更新任何價格") + (sessions.size ? " · " + [...sessions].join("／") : "")
     + (warnings.length ? " · 部分行情待確認" : "")
-    + (errors.length ? "\n" + errors.join("\n") + "\n診斷 " + pending.id.slice(0,8) + " · 後端 " + (event.data.backendSeconds ?? "?") + " 秒" : "") + reloadTimeLabel();
+    + (errors.length ? "\n" + errors.join("\n") + "\n後端 " + (event.data.backendSeconds ?? "?") + " 秒" : "") + reloadTimeLabel();
   // Keep diagnostics available on hover without filling the page with repeated text.
   status.title = (details + (errors.length ? " · " + errors.join("；") : "") + (warnings.length ? " · " + [...new Set(warnings)].join("；") : "")).replace(/^ · /, "");
 });

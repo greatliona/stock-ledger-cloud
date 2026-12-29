@@ -12,7 +12,9 @@ for (const [phase,expected] of [['sent','未收到頁面橋接確認'],['bridge'
  if(phase!=='sent') listener({source:parent,data:{type:'ledger-us-quotes-progress',id:'12345678-test',phase}});
  timer();
  assert(status.textContent.includes(expected),status.textContent);
- assert(status.textContent.includes('診斷 12345678'));
+ assert(!status.textContent.includes('12345678'));
+ assert.equal(vm.runInContext('quoteDiagnostic.id',ctx),'12345678-test');
+ if(phase==='bridge') assert(status.textContent.includes('未收到後端確認，可能因連線中斷，請重新整理網頁、重新登入後再查價。'));
  assert.equal(button.disabled,false);
  assert.equal(sent.at(-1).type,'ledger-us-quotes-cancel');
  assert.equal(sent.at(-1).id,'12345678-test');
